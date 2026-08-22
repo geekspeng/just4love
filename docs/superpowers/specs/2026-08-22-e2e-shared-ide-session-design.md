@@ -95,6 +95,24 @@
 - R2 用户手动开着 DevTools 调试时跑 e2e：行为与现状一致（被接管，结束时被 quit）。
 - R3 休眠：caffeinate 缓解；若仍发生（强制合盖），下个套件探活重建兜底。
 
+## 全量验收后的设计修正（2026-08-22 第二轮）
+
+首轮全量（5 套件败/2 过）暴露两个事实，设计据此修正：
+
+1. **process stash 不可行（原方案 A 的核心机制证伪）**：jest 30 每文件沙箱隔离对
+   `process` 的属性写入——同 pid 下 A 文件写的 stash 在 B 文件读回 `undefined`
+   （tmp-probe 双文件实证）。早期「双套件复用已验证」系误判：健康通道下一次 connect
+   仅 ~0.5s，计时证据无法区分复用与重连。
+   **修正**：getSharedSession 退化为「IDE 级单例」——端口通且协议就绪即 connect 复用
+   已在运行的 IDE，无可用 IDE 才 launch；IDE 退出仍由 teardown 唯一一次。每套件一条
+   独立 websocket 且不 close（毒点仍在 close→重连，不在多 connect）。用户可感契约
+   「DevTools 全程只开一次/关一次」保持成立。
+2. **worktree/仓库占位配置导致 cloud 全灭**：仓库内 project.config.json appid 与
+   app.js env 均为占位值（约定真实值只存本地），在 worktree 跑全量时
+   `wx.cloud.callFunction` 报 `appid missing`（p2/p3/p4 19 用例）。**修正**：真实值按
+   约定复制到 worktree 本地并 skip-worktree（不入库）；另将 app.test.ts 首用例改为
+   reLaunch 归位后断言（全量跑时套件序次不稳定，不可假设本套件先跑、页面在默认页）。
+
 ## 实施中发现并修复的协议级根因（2026-08-22 双套件实测）
 
 IDE 2.02.2608040 的自动化端点 `Tool.getInfo` 返回 `{version:"2.02.x"}` 而非旧版的

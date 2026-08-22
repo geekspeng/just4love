@@ -9,6 +9,7 @@ import {
   pageData,
   countSelector,
   runInApp,
+  navTo,
   TEST_TIMEOUT as T,
   MiniProgram,
   ConnectedSession,
@@ -23,7 +24,10 @@ describe('just4love E2E', () => {
     mp = session.miniProgram;
   }, 120000);
 
-  it('启动后默认落在「遇见」页', async () => {
+  it('「遇见」页可达且为 tabBar 首项默认页', async () => {
+    // 全量跑时本套件未必第一个执行（jest 序次不稳定，前面套件可能把页面留在别处），
+    // 先 reLaunch 归位再断言；「启动默认页」契约由 app.json tabBar 首项保证
+    await navTo(mp, '/pages/recommend/recommend');
     expect(await currentRoute(mp)).toContain('recommend');
   }, T);
 

@@ -95,18 +95,6 @@ export interface ConnectedSession {
   miniProgram: MiniProgram;
 }
 
-// 共享会话 stash：--runInBand 下 jest 每文件重建模块注册表（模块级变量跨不了文件），
-// 但 process 是同一真实对象——挂在 process 上即可跨测试文件共享（teardown.js 也读它）
-declare global {
-  // eslint-disable-next-line @typescript-eslint/no-namespace
-  namespace NodeJS {
-    // eslint-disable-next-line @typescript-eslint/no-empty-interface
-    interface Process {
-      __j4lE2eSession?: ConnectedSession;
-    }
-  }
-}
-
 /**
  * 连接或启动自动化会话：
  *   - 端口通且协议就绪（Tool.getInfo 有 SDKVersion）→ automator.connect
@@ -190,51 +178,25 @@ async function connectOrLaunch(): Promise<ConnectedSession> {
 }
 
 /**
- * 获取全程共享的自动化会话（每个测试文件的 beforeAll 调；teardown.js 统一关闭）：
- *   - 首个套件建立会话（launch/connect，含冷启动竞态兜底）挂到 process；
- *   - 后续套件探活通过直接复用——全程一次建立、一次关闭。
- * 为何不再 per-file close：实测 close→重连会把自动化服务打进「端口在、连接即断」坏态；
- * 且共享后会话永远单所有者，重试清理里的 cli quit 不会再误杀邻居套件的 IDE。
- * 会话中途死掉（如 Connection closed）→ 探活失败自动重建，不影响后续套件。
- * 注意：miniProgram.close() 只结束自动化会话不杀 IDE 进程，IDE 退出由
- * teardown.js 的 cli quit 统一做一次（勿挪回任何测试文件的 afterAll）。
+ * 获取自动化会话（每个测试文件的 beforeAll 调）：
+ *   - IDE 进程全程单例：端口通且协议就绪 → connect 复用已在运行的 IDE（~0.5s）；
+ *     无可用 IDE 才 launch（首个套件/IDE 死亡后），IDE 退出只由 teardown.js 统一做一次。
+ *   - 每套件一条独立 websocket、且【不】在 afterAll 里 close——实测 close→重连会把
+ *     自动化服务打进「端口在、连接即断」坏态；旧连接随 jest 进程退出自然消亡。
+ *   - 曾尝试把会话对象挂 process 跨文件复用（0.x 设计），实测 jest 30 每文件沙箱隔离
+ *     process 属性写入（同 pid 互相不可见，2026-08-22 探针实证），已放弃；IDE 级单例
+ *     已满足「DevTools 全程只开一次/关一次」，每套件一次快速 connect 是无害内部细节。
  */
 export async function getSharedSession(): Promise<ConnectedSession> {
-  // runInBand 守卫：--runInBand 下测试与 jest 主进程同进程（argv 带 --runInBand），
-  // process 上的 stash 才能跨文件共享；worker 模式各 worker 独立进程会各起 IDE 抢端口。
+  // runInBand 守卫：多 worker 会各自 launch IDE 争抢 9420 自动化端口。
   // 注意 JEST_WORKER_ID 在 in-band 下也为 '1'，不能用作判据（2026-08-22 实测）。
   const inBand =
     process.env.JEST_WORKER_ID === undefined ||
     process.argv.some((a) => a === '--runInBand' || a === '-i' || a.startsWith('--runInBand='));
   if (!inBand) {
-    throw new Error(
-      'E2E 须 --runInBand 运行：共享会话挂在 process 上，多 worker 会各持一份并争抢自动化端口。请用 npm run test:e2e'
-    );
+    throw new Error('E2E 须 --runInBand 运行（多 worker 会各起 IDE 争抢自动化端口）。请用 npm run test:e2e');
   }
-  const stashed = process.__j4lE2eSession;
-  if (stashed) {
-    try {
-      const pong = await Promise.race([
-        stashed.miniProgram.evaluate(() => 1 + 1),
-        new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('共享会话探活超时')), 5000)
-        ),
-      ]);
-      if (pong === 2) {
-        console.log('[e2e] 复用共享会话');
-        return stashed;
-      }
-      throw new Error('探活响应异常: ' + String(pong));
-    } catch (e) {
-      console.warn(`[e2e] 共享会话已失活（${String(e).slice(0, 80)}），重建`);
-      try { await stashed.miniProgram.close(); } catch { /* 死会话，close 失败忽略 */ }
-      delete process.__j4lE2eSession;
-    }
-  }
-  const session = await connectOrLaunch();
-  process.__j4lE2eSession = session;
-  console.log('[e2e] 新建会话（全程共享，teardown 统一关闭）');
-  return session;
+  return connectOrLaunch();
 }
 
 // ---- 断言原语（全部走 evaluate，勿改回 page.$ 通道）----
