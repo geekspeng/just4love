@@ -1,246 +1,275 @@
 /**
- * E2E 测试共享基础设施（miniprogram-automator）
+ * E2E 测试共享基础设施 —— wechatide 官方自动化通道
  *
- * 【重要】本项目 E2E 建立在 App 级通道（evaluate / switchTab）上：
- *   - 可用：miniProgram.evaluate / switchTab / reLaunch / navigateTo / pageStack / callWxMethod
- *   - 不可用：page.$() / page.data() / element.text() 等 Page 级渲染协议
- *     （在本机 DevTools 2.01.2510290 上会挂起，勿用官方示例的 page.$ 写法）
+ * 【通道迁移背景 2026-08-22】IDE 2.02.2608040 上 `cli auto`（miniprogram-automator 的
+ * 唯一通道）拉起的自动化实例不绑定 appid（运行时自报空串）→ wx.cloud.callFunction 全灭
+ * （"appid missing"）；而 wechatide 服务窗口运行时 appid/云正常（实测 setupDb 直调成功）。
+ * 故断言原语改经 `wechatide -c Claude automation_*` CLI 驱动，测试用例代码零改动。
  *
- * 断言原语（currentRoute / pageData / countSelector / runInApp）
- * 内部用 getCurrentPages + wx.createSelectorQuery，已验证可靠。
+ * 【通道约束不变】本机 DevTools 的 Page 级协议挂死，只能走 App 级 evaluate：
+ *   - 可用：evaluate 内的 getCurrentPages / wx.createSelectorQuery / wx.* 全量 API
+ *   - 禁用：page.$() / page.data() / element.tap() 等 Page 级渲染协议（见 .claude/skills/e2e-test）
+ *
+ * 【IDE 生命周期】窗口由 getSharedSession 经 open_project_window 打开/复用（全程一个），
+ * IDE 退出由 jest globalTeardown（teardown.js 的 cli quit）统一做一次——勿在测试文件
+ * 的 afterAll 里关窗口/退 IDE。
  */
-import { existsSync } from 'fs';
-import net from 'net';
 import { execFile } from 'child_process';
-import automator from 'miniprogram-automator';
 import config from '../e2e.config';
 
-// 兼容补丁（2026-08-22 实测）：IDE 2.02.2608040 的自动化端点 Tool.getInfo 返回
-// {version:"2.02.x"} 而非 {SDKVersion}，automator 的 checkVersion 对 undefined 调
-// split 崩（connect/launch 均撞此，报 "Cannot read properties of undefined (reading 'split')"）。
-// 该检查只是「运行时 SDK≥2.7.3」的客户端守卫，本机恒满足 → 原型级置空绕过。
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const MiniProgramModule = require('miniprogram-automator/out/MiniProgram');
-MiniProgramModule.default.prototype.checkVersion = async function patchedCheckVersion() {
-  /* 绕过：见上注释 */
-};
+const CLIENT_NAME = 'Claude';
 
-// 子进程执行（重试清理里 quit IDE 用）
-const execFileAsync = (cmd: string, args: string[]) =>
-  new Promise<void>((resolve, reject) => {
-    execFile(cmd, args, (err) => (err ? reject(err) : resolve()));
-  });
-
-/**
- * 协议级就绪探测：原始 websocket 发 Tool.getInfo，SDKVersion 非空才算 IDE 可用。
- * 背景（2026-08-21 实测）：IDE 冷启动 >30s，automator.launch 在端口一开就发
- * Tool.getInfo，未就绪的 IDE 返回空 result → checkVersion 对 undefined 调 split 崩。
- * 先用本探测等就绪、再 automator.connect，绕开 automator 的 launch 握手竞态。
- */
-function probeIdeReady(port: number, timeoutMs = 6000): Promise<boolean> {
-  return new Promise((resolve) => {
-    let ws: { close: () => void; send: (d: string) => void; on: (ev: string, fn: (arg?: unknown) => void) => void } | null = null;
-    const done = (ok: boolean) => {
-      try { ws && ws.close(); } catch { /* ignore */ }
-      resolve(ok);
-    };
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const WebSocket = require('ws');
-      const sock = new WebSocket(`ws://localhost:${port}`);
-      ws = sock;
-      const timer = setTimeout(() => done(false), timeoutMs);
-      sock.on('open', () => {
-        sock.send(JSON.stringify({ id: 1, method: 'Tool.getInfo', params: {} }));
-      });
-      sock.on('message', (d: unknown) => {
-        clearTimeout(timer);
-        try {
-          const msg = JSON.parse(String(d));
-          // IDE 2.02 起 getInfo 返回 {version}（旧版为 {SDKVersion}），两者都算就绪
-          done(!!(msg.result && (msg.result.SDKVersion || msg.result.version)));
-        } catch {
-          done(false);
+/** wechatide CLI 调用：跳过 "[wechatide] skill-call:" 前缀行，解析 JSON 结果体 */
+function runWechatide(tool: string, args: string[] = []): Promise<Record<string, unknown>> {
+  return new Promise((resolve, reject) => {
+    execFile(
+      'wechatide',
+      ['-c', CLIENT_NAME, tool, '--project', config.projectPath, ...args],
+      { timeout: 30000, maxBuffer: 10 * 1024 * 1024 },
+      (err, stdout, stderr) => {
+        const text = String(stdout || '');
+        const start = text.indexOf('{');
+        if (start < 0) {
+          reject(new Error(`wechatide ${tool} 无 JSON 输出：${text.slice(0, 200)} ${String(stderr || '').slice(0, 200)}`));
+          return;
         }
-      });
-      sock.on('error', () => { clearTimeout(timer); done(false); });
-    } catch {
-      done(false);
-    }
+        try {
+          const j = JSON.parse(text.slice(start));
+          if (j.ok === false) {
+            reject(new Error(`wechatide ${tool} 返回失败：${JSON.stringify(j).slice(0, 300)}`));
+            return;
+          }
+          resolve(j);
+        } catch (e) {
+          reject(new Error(`wechatide ${tool} 输出解析失败：${String(e).slice(0, 120)}`));
+        }
+      }
+    );
   });
 }
 
-// automator 的 MiniProgram 类未从包顶层导出，用 ReturnType 派生实例类型
-export type MiniProgram = Awaited<ReturnType<typeof automator.launch>>;
+/** 从 CLI 返回 JSON 中取 result.result.result（automation_* 的业务载荷） */
+function payloadOf(j: Record<string, unknown>): unknown {
+  const r1 = j.result as Record<string, unknown> | undefined;
+  const r2 = r1 && (r1.result as Record<string, unknown> | undefined);
+  return r2 && r2.result;
+}
 
-// getCurrentPages / wx 的类型声明见同目录 app-globals.d.ts（evaluate 回调上下文）
+/**
+ * 在小程序运行时执行函数并取回返回值（App 级 evaluate，全通道核心）。
+ * fn 的返回值须可序列化；返回 Promise 会被等待（云调用即此路径）。
+ * 注意：evaluate 内勿挂长 Promise（冷云调用可达 15s+，超出桥超时会楔死后续调用，
+ * 2026-08-22 实测）——长等待拆成多次短 evaluate 轮询（见 warmCloud）。
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function evaluateOnce<R = unknown>(fn: (...a: any[]) => unknown, args: unknown[] = []): Promise<R> {
+  // 注意：wechatide CLI 的 --args 选项已弃用（实测 2026-08-23 返回
+  // "unsupported argument: -a/--args" / reason=deprecated_args），args 必须手工内嵌。
+  const source =
+    `function () { const __args = JSON.parse(${JSON.stringify(JSON.stringify(args))}); ` +
+    `return (${fn.toString()}).apply(null, __args); }`;
+  const j = await runWechatide('automation_evaluate', ['--fn-source', source]);
+  const r = payloadOf(j);
+  // CLI 对返回值可能再包一层 JSON 字符串（字符串型结果原样返回）
+  if (typeof r === 'string') {
+    try {
+      return JSON.parse(r) as R;
+    } catch {
+      return r as unknown as R;
+    }
+  }
+  return r as R;
+}
 
-/** 探测端口是否已被监听 */
-function isPortOpen(port: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    const socket = net.connect({ port, host: '127.0.0.1', timeout: 1500 });
-    socket.once('connect', () => {
-      socket.destroy();
-      resolve(true);
+/** 掉线类错误判据：IDE 窗口/自动化桥被终止，runtime 映射随之丢失 */
+function isRuntimeGone(e: unknown): boolean {
+  const s = String(e);
+  return s.includes('"message":"terminated"') || s.includes('cant find runtimeid');
+}
+
+let recoveryPromise: Promise<void> | null = null;
+
+/** 掉线自愈：重开项目窗口并等运行时就绪（并发调用合并为一次） */
+function ensureWindowReady(): Promise<void> {
+  if (!recoveryPromise) {
+    recoveryPromise = (async () => {
+      await runWechatide('open_project_window', ['--window-mode', 'liteMode']);
+      await waitRuntimeReady();
+    })().finally(() => { recoveryPromise = null; });
+  }
+  return recoveryPromise;
+}
+
+/**
+ * 带重试的 evaluate：
+ *   - 桥被终止 / runtime 丢失（terminated / cant find runtimeid）→ 重开窗口+等就绪后重试一次；
+ *     长跑中 IDE 窗口偶发被终止，不自愈会让该套件后续用例全部连锁失败（实测）。
+ *   - 「timeout waiting for automator response」→ 退避 2s 重试一次（瞬时抖动）。
+ *   恢复流程内部（waitRuntimeReady 的轮询）再遇掉线则直接抛出，避免自我 await 死锁。
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function evaluateFn<R = unknown>(fn: (...a: any[]) => unknown, args: unknown[] = []): Promise<R> {
+  try {
+    return await evaluateOnce<R>(fn, args);
+  } catch (e) {
+    if (isRuntimeGone(e)) {
+      if (recoveryPromise) throw e; // 恢复进行中再掉线：交给恢复流程的调用方处理
+      await ensureWindowReady();
+      return evaluateOnce<R>(fn, args);
+    }
+    if (String(e).includes('timeout waiting for automator response')) {
+      await new Promise((r) => setTimeout(r, 2000));
+      return evaluateOnce<R>(fn, args);
+    }
+    throw e;
+  }
+}
+
+/**
+ * 等待首屏页面真正挂载：新开窗口后小程序有一段编译期，此期间 1+1 探针可能已响应、
+ * 但业务 evaluate 会撞「timeout waiting for automator response」（2026-08-22 实测，
+ * 表现为偶发全红）。页面栈非空才是运行时就绪的可靠标志（≤30s）。
+ */
+async function waitRuntimeReady(): Promise<void> {
+  for (let i = 0; i < 30; i += 1) {
+    const route = await evaluateFn<string>(() => {
+      const p = getCurrentPages().slice(-1)[0];
+      return p ? p.route : '';
     });
-    socket.once('error', () => resolve(false));
-    socket.once('timeout', () => {
-      socket.destroy();
-      resolve(false);
+    if (route) return;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  throw new Error('运行时就绪等待超时（页面栈 30s 未挂载）');
+}
+
+/**
+ * 云预热：冷启动窗口的首轮云调用是容器冷启动（15s+），测试内 waitFor 窗口会超时。
+ * 做法：触发一次只读云调用，success 回调把完成时刻写进 globalData；随后用**纯同步**的
+ * 短 evaluate 轮询该标志——绝不把带竞争/在途 Promise 的 evaluate 留在桥上（在途调用
+ * 会让后续 evaluate 撞「timeout waiting for automator response」，且一次超时会楔死
+ * 整个桥，2026-08-22 实测级联全红）。
+ */
+async function warmCloud(): Promise<void> {
+  await evaluateFn<string>(() => {
+    const app = getApp();
+    app.globalData.__j4lWarmAt = 0;
+    wx.cloud.callFunction({
+      name: 'getMyProfile',
+      data: {},
+      success: () => { app.globalData.__j4lWarmAt = Date.now(); },
+      fail: () => { app.globalData.__j4lWarmAt = -1; },
     });
+    return 'fired';
   });
+  for (let i = 0; i < 15; i += 1) {
+    const v = await evaluateFn<number>(() => getApp().globalData.__j4lWarmAt || 0);
+    if (v > 0) { console.log(`[e2e] 云预热完成（第 ${i + 1} 次轮询）`); return; }
+    if (v === -1) throw new Error('云预热失败：callFunction fail（检查云环境/登录态）');
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  throw new Error('云预热超时（15s 未热）');
+}
+
+/** 门面对象：测试文件直接用到的仅 evaluate(fn, ...args) 与 switchTab(url) 两个方法 */
+export interface MiniProgram {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  evaluate<R = unknown>(fn: (...args: any[]) => R, ...args: unknown[]): Promise<R>;
+  switchTab(url: string): Promise<void>;
 }
 
 export interface ConnectedSession {
   miniProgram: MiniProgram;
 }
 
-/**
- * 连接或启动自动化会话：
- *   - 端口通且协议就绪（Tool.getInfo 有 SDKVersion）→ automator.connect
- *   - 否则 automator.launch 新起 DevTools，直接使用返回的会话
- * 冷启动竞态兜底（2026-08-21 实测，IDE 2.02 + 冷启动 >30s）：
- *   a) launch 的 checkVersion 在 IDE 未就绪时对 undefined 调 split 崩 → 捕获后
- *      以协议级探测轮询就绪（≤120s）再 connect；
- *   b) 对刚 launch 成功的会话切忌 close() 后重连——会把自动化服务打进
- *      「端口在、连接即断」的坏态；全程只由 teardown.js 统一 close 一次。
- * 会话建立后做一次 evaluate 探活，失败视为半初始化 → quit + 冷却后整轮重来（≤3 次）。
- * 仅供 getSharedSession 内部调用建立会话，测试文件勿直接使用。
- */
-async function connectOrLaunch(): Promise<ConnectedSession> {
-  if (!existsSync(config.cliPath)) {
-    throw new Error(
-      `未找到微信开发者工具 CLI：${config.cliPath}\n` +
-        'E2E 需要在装有微信开发者工具的本机运行：\n' +
-        '  1. 安装并登录微信开发者工具\n' +
-        '  2. 设置 → 安全设置 → 开启「服务端口」\n' +
-        '  3. 检查 tests/e2e.config.ts 中的 cliPath 是否正确\n'
-    );
-  }
-  let lastErr: unknown = null;
-  for (let attempt = 1; attempt <= 3; attempt += 1) {
-    try {
-      let miniProgram;
-      if (await isPortOpen(config.port)) {
-        // IDE 已在运行：协议级就绪才 connect（未就绪多半是上个会话残留，quit 后重来）
-        if (await probeIdeReady(config.port)) {
-          miniProgram = await automator.connect({ wsEndpoint: `ws://localhost:${config.port}` });
-        }
-      }
-      if (!miniProgram) {
-        // 冷启动：launch 成功则直接使用该会话（切忌 close 后重连——实测会把自动化服务
-        // 打进「端口在、连接即断」的坏态）；launch 撞上冷启动竞态（checkVersion 对
-        // undefined 调 split 崩）则等协议就绪再 connect
-        try {
-          miniProgram = await automator.launch({
-            cliPath: config.cliPath,
-            projectPath: config.projectPath,
-            port: config.port,
-          });
-        } catch (launchErr) {
-          console.warn(`[connectOrLaunch] launch 失败（${String(launchErr).slice(0, 80)}），等待就绪后 connect`);
-          const ready = await new Promise<boolean>((resolve) => {
-            const deadline = Date.now() + 120000;
-            const tick = async () => {
-              if (await probeIdeReady(config.port)) return resolve(true);
-              if (Date.now() > deadline) return resolve(false);
-              setTimeout(tick, 3000);
-            };
-            tick();
-          });
-          if (!ready) throw new Error('IDE 协议就绪探测超时（Tool.getInfo 无 SDKVersion）');
-          miniProgram = await automator.connect({ wsEndpoint: `ws://localhost:${config.port}` });
-        }
-      }
-      // 探活：只验证协议响应（evaluate 算术），不赌页面栈——冷启动时 getCurrentPages()
-      // 可能为空，用路由做判据会把健康会话误杀。半初始化会话在 evaluate 上挂/超时。
-      const pong = await Promise.race([
-        miniProgram.evaluate(() => 1 + 1),
-        new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('probe evaluate 超时')), 10000)
-        ),
-      ]);
-      if (pong !== 2) throw new Error('probe 响应异常: ' + String(pong));
-      return { miniProgram };
-    } catch (e) {
-      lastErr = e;
-      console.warn(`[connectOrLaunch] 第 ${attempt} 次会话不可用，重试：${String(e).slice(0, 120)}`);
-      // 清理残留：IDE 整体退出，下次循环走干净 launch
-      try {
-        await execFileAsync(config.cliPath, ['quit']);
-      } catch {
-        /* quit 失败不阻断重试 */
-      }
-      await new Promise((r) => setTimeout(r, 3000));
-    }
-  }
-  throw new Error('connectOrLaunch 三次重试均失败：' + String(lastErr));
-}
-
-/**
- * 获取自动化会话（每个测试文件的 beforeAll 调）：
- *   - IDE 进程全程单例：端口通且协议就绪 → connect 复用已在运行的 IDE（~0.5s）；
- *     无可用 IDE 才 launch（首个套件/IDE 死亡后），IDE 退出只由 teardown.js 统一做一次。
- *   - 每套件一条独立 websocket、且【不】在 afterAll 里 close——实测 close→重连会把
- *     自动化服务打进「端口在、连接即断」坏态；旧连接随 jest 进程退出自然消亡。
- *   - 曾尝试把会话对象挂 process 跨文件复用（0.x 设计），实测 jest 30 每文件沙箱隔离
- *     process 属性写入（同 pid 互相不可见，2026-08-22 探针实证），已放弃；IDE 级单例
- *     已满足「DevTools 全程只开一次/关一次」，每套件一次快速 connect 是无害内部细节。
- */
+/** 打开或复用项目窗口并做一次探活（每个测试文件的 beforeAll 调；IDE 全程一个） */
 export async function getSharedSession(): Promise<ConnectedSession> {
-  // runInBand 守卫：多 worker 会各自 launch IDE 争抢 9420 自动化端口。
-  // 注意 JEST_WORKER_ID 在 in-band 下也为 '1'，不能用作判据（2026-08-22 实测）。
+  // runInBand 守卫：多 worker 会并发驱动同一 IDE/端口，且顺序断言互踩
   const inBand =
     process.env.JEST_WORKER_ID === undefined ||
     process.argv.some((a) => a === '--runInBand' || a === '-i' || a.startsWith('--runInBand='));
   if (!inBand) {
-    throw new Error('E2E 须 --runInBand 运行（多 worker 会各起 IDE 争抢自动化端口）。请用 npm run test:e2e');
+    throw new Error('E2E 须 --runInBand 运行（多 worker 会并发驱动同一 IDE）。请用 npm run test:e2e');
   }
-  return connectOrLaunch();
+  // type=reuse（已开）/ newopen（新开）均视为成功；失败原样抛出（如登录过期）
+  await runWechatide('open_project_window', ['--window-mode', 'liteMode']);
+  await waitRuntimeReady();
+  const miniProgram: MiniProgram = {
+    evaluate: (fn, ...args) => evaluateFn(fn, args),
+    switchTab: (url) =>
+      evaluateFn<void>(
+        (u: string) =>
+          new Promise<void>((resolve, reject) => {
+            wx.switchTab({
+              url: u,
+              success: () => {
+                // 等路由真正切到位（对齐旧 automator switchTab 的 3s 等待语义）
+                const t0 = Date.now();
+                const tick = () => {
+                  const top = getCurrentPages().slice(-1)[0];
+                  if (top && top.route && u.indexOf(top.route) >= 0) resolve();
+                  else if (Date.now() - t0 > 3000) reject(new Error('switchTab 路由未到位: ' + (top && top.route)));
+                  else setTimeout(tick, 200);
+                };
+                tick();
+              },
+              fail: (e) => reject(new Error((e && e.errMsg) || 'switchTab fail')),
+            });
+          }),
+        [url]
+      ),
+  };
+  const pong = await miniProgram.evaluate(() => 1 + 1);
+  if (pong !== 2) throw new Error('探活响应异常: ' + String(pong));
+  await warmCloud();
+  return { miniProgram };
 }
 
-// ---- 断言原语（全部走 evaluate，勿改回 page.$ 通道）----
+// ---- 断言原语（全部走 App 级 evaluate，勿改回 Page 级通道）----
 
-/** 当前页面路由，如 "pages/recommend/recommend" */
-export function currentRoute(mp: MiniProgram): Promise<string> {
-  return mp.evaluate(() => getCurrentPages().slice(-1)[0].route);
+/** 当前页面路由，如 "pages/recommend/recommend"（无前导斜杠） */
+export function currentRoute(_mp: MiniProgram): Promise<string> {
+  return evaluateFn<string>(() => {
+    const p = getCurrentPages().slice(-1)[0];
+    return p ? p.route : '';
+  });
 }
 
 /** 当前页面 data（或 data[path]） */
-export function pageData<T = unknown>(mp: MiniProgram, path?: string): Promise<T> {
-  return mp.evaluate((p?: string) => {
-    const page = getCurrentPages().slice(-1)[0];
-    return p ? page.data[p] : page.data;
-  }, path) as Promise<T>;
+export function pageData<T = unknown>(_mp: MiniProgram, path?: string): Promise<T> {
+  return evaluateFn<T>(
+    (p?: string) => {
+      const page = getCurrentPages().slice(-1)[0];
+      return p ? page.data[p] : page.data;
+    },
+    [path]
+  );
 }
 
 /** 统计当前页面匹配选择器的元素个数（可用于页面级 class/tag） */
-export function countSelector(mp: MiniProgram, selector: string): Promise<number> {
-  return mp.evaluate(
+export function countSelector(_mp: MiniProgram, selector: string): Promise<number> {
+  return evaluateFn<number>(
     (s: string) =>
       new Promise<number>((resolve) => {
         wx.createSelectorQuery().selectAll(s).fields({ id: true }).exec((res) => {
           resolve((res[0] || []).length);
         });
       }),
-    selector
+    [selector]
   );
 }
 
 /** 在小程序上下文执行任意函数并取回返回值（须可序列化） */
-export function runInApp<T = unknown>(mp: MiniProgram, fn: () => T): Promise<T> {
-  return mp.evaluate(fn) as Promise<T>;
+export function runInApp<T = unknown>(_mp: MiniProgram, fn: () => T): Promise<T> {
+  return evaluateFn<T>(fn);
 }
 
 /**
- * 页面跳转（替代 mp.navigateTo —— 本机 DevTools 2.01.2510290 上 wx.navigateTo
- * 挂死：success/fail 均不回调，automator 的 navigateTo 随之 10s 超时报
- * "Uncaught [object Object]"，实测 2026-08）。
- * 改走 App 级 evaluate + wx.reLaunch：任意页面（含非 tab）可达，且不依赖页面栈，
- * 因此测试中也不需要配对的 navigateBack——下一个断言用 navTo/switchTab 离开即可。
+ * 页面跳转：App 级 evaluate 封装 wx.reLaunch，任意页面（含非 tab）可达。
+ * 不依赖页面栈，因此测试中也不需要配对的 navigateBack——下个断言用 navTo/switchTab 离开即可。
+ * （本机 wx.navigateTo success/fail 均不回调，实测 2026-08，勿改回）
  */
-export function navTo(mp: MiniProgram, url: string): Promise<void> {
-  return mp.evaluate(
+export function navTo(_mp: MiniProgram, url: string): Promise<void> {
+  return evaluateFn<void>(
     (u: string) =>
       new Promise<void>((resolve, reject) => {
         wx.reLaunch({
@@ -249,9 +278,9 @@ export function navTo(mp: MiniProgram, url: string): Promise<void> {
           fail: (e) => reject(new Error((e && e.errMsg) || 'reLaunch fail')),
         });
       }),
-    url
+    [url]
   );
 }
 
-/** 统一的单用例超时：DevTools 通信慢，jest 默认 5s 不够 */
+/** 统一的单用例超时：每次断言经 CLI 进程（~0.5s/次），jest 默认 5s 不够 */
 export const TEST_TIMEOUT = 30000;

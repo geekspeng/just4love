@@ -7,6 +7,7 @@ declare function getCurrentPages(): Array<{
   // 页面方法（onInput/onSave 等）动态定义，供测试直接驱动页面交互
   [key: string]: any;
 }>;
+declare function getApp(): { globalData: Record<string, any> };
 declare const wx: {
   createSelectorQuery: () => {
     selectAll: (selector: string) => {
@@ -15,9 +16,17 @@ declare const wx: {
       };
     };
   };
-  // 真实云函数链路验证（wx.cloud.init 已在 app.js onLaunch 完成）
+  // 真实云函数链路验证（wx.cloud.init 已在 app.js onLaunch 完成）；
+  // success/fail 回调风格供 warmCloud 等短自限时探针使用
   cloud: {
-    callFunction: (opt: { name: string; data?: Record<string, unknown> }) => Promise<{ result: any }>;
+    callFunction: (
+      opt: {
+        name: string;
+        data?: Record<string, unknown>;
+        success?: (res: { result: any }) => void;
+        fail?: (e: { errMsg?: string }) => void;
+      }
+    ) => Promise<{ result: any }>;
   };
   // 登录态缓存
   getStorageSync: (key: string) => any;

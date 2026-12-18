@@ -124,15 +124,40 @@ IDE 2.02.2608040 的自动化端点 `Tool.getInfo` 返回 `{version:"2.02.x"}` �
 守卫，本机恒满足），`probeIdeReady` 兼容 `SDKVersion || version`。
 独立探针验证：补丁前 `CONNECT_FAIL: TypeError ... split`，补丁后 `evaluate(1+1)===2`。
 
-## 验证结论（Task 4 红绿门）
+## 验证结论（Task 4 红绿门；后被证伪）
 
-- 热路径：app+message 双套件 9/9 全绿，总耗时 16.3s；结束后 9420 关闭、无残留连接、无
-  僵尸告警（改造前同环境 120s hook 超时全灭）。
-- 冷路径（IDE 被 teardown 关闭后重跑）：9/9 全绿；app 22.2s（launch+建立+6 用例）、
-  message 3.4s（纯复用+3 用例）——单套件若另建连接仅握手即需 3–5s，3.4s 只可能是
-  stash 复用，R1（跨 jest 沙箱共享会话）实测成立。
-- 生命周期 console 日志（新建/复用）在本机 jest 管道输出中被吞（与 PASS 行丢失同象），
-  以计时证据替代；全量跑在 TTY 下可直接观察。
+原判「双套件 9/9 全绿 + R1 跨 jest 沙箱共享成立」系误判（jest 30 沙箱隔离 process 属性，
+探针实证；3.4s 的计时只能说明 connect 很快，不能证明复用）。随后还发现 `cli auto` 实例无 appid
+（云全灭）。**以「最终架构」一节为准**。
+
+## 最终架构（2026-08-23：迁移到 wechatide 官方自动化通道）
+
+真实 appid 就位后全量复验仍有 19 个云用例 `appid missing`——根因确证：`cli auto`
+（miniprogram-automator 唯一通道）拉起的自动化实例 `wx.getAccountInfoSync().miniProgram.appId`
+为空串 → 云不可用；而 wechatide 服务窗口运行时 appid/云正常（setupDb 直调成功）。
+用户批准方案 B：helpers 断言原语改经 `wechatide -c Claude automation_*` CLI 驱动，
+**测试用例代码零改动**。
+
+- `runWechatide(tool,args)`：execFile `wechatide -c Claude <tool> --project <proj> ...`，
+  剥 "[wechatide] skill-call:" 前缀行，解析 JSON；`ok:false` 时抛错。
+- `evaluateFn(fn,args)`：args 以 JSON 字面量内嵌进 fn-source（CLI 的 `--args` 已弃用，
+  实测返回 `unsupported argument ... deprecated_args`，勿改回）。
+- `waitRuntimeReady()`：新开窗口后有编译期（1+1 探针能响应但业务 evaluate 会超时），
+  以「页面栈 getCurrentPages 非空」为就绪判据（轮询 ≤30s）。
+- `warmCloud()`：套件开始前把云容器预热——触发一次只读云调用（success 回调写
+  `getApp().globalData.__j4lWarmAt`），随后用**纯同步**短 evaluate 轮询该标志；
+  绝不在桥上挂长 Promise（首轮冷云调用 15s+ 会撞桥超时）。
+- `evaluateFn` 重试/自愈：「timeout waiting for automator response」→ 退避 2s 重试一次；
+  「terminated」/「cant find runtimeid」（长跑中 IDE 窗口偶发被终止）→
+  `open_project_window` 重开窗口 + 等就绪后重试当前调用（防套件内级联全红）。
+- `getSharedSession`：beforeAll 调 `open_project_window`（reuse/newopen 均视为成功）→
+  等就绪 → 探活 → warmCloud；runInBand 守卫（`JEST_WORKER_ID` 在 in-band 下也是 '1'，
+  用 argv 判据）。每套件各自调用；IDE 进程全程单例。
+- `teardown.js` 仍以 `cli quit` 唯一一次退出 IDE（automator 的 9420 端口与
+  `Tool.getInfo`/SDKVersion 细节随迁移作废，保留在上文作历史记录）。
+
+**验证**：全量 `npm run test:e2e` **7 套件 39/39 全绿，294s**（2026-08-23）。
+（通道迁移前后曾观测到长跑偶发 `terminated` 掉线一次毁一个套件——自愈逻辑已覆盖。）
 
 ## 携带的既有未提交改动
 
