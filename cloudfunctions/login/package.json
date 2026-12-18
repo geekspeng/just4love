@@ -4,7 +4,8 @@
   "description": "微信静默登录：openid 建档 + 嘉宾编号生成",
   "main": "index.js",
   "dependencies": {
-    "wx-server-sdk": "~2.6.3"
+    "wx-server-sdk": "~2.6.3",
+    "sax": "1.4.4"
   },
   "private": true
 }

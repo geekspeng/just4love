@@ -4,7 +4,8 @@
   "description": "交友群二维码（仅认证用户）",
   "main": "index.js",
   "dependencies": {
-    "wx-server-sdk": "~2.6.3"
+    "wx-server-sdk": "~2.6.3",
+    "sax": "1.4.4"
   },
   "private": true
 }

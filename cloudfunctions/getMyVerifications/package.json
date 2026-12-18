@@ -4,7 +4,8 @@
   "description": "我的认证状态（三类）",
   "main": "index.js",
   "dependencies": {
-    "wx-server-sdk": "~2.6.3"
+    "wx-server-sdk": "~2.6.3",
+    "sax": "1.4.4"
   },
   "private": true
 }

@@ -4,7 +4,8 @@
   "description": "处理隐私授权：同意/拒绝/撤销",
   "main": "index.js",
   "dependencies": {
-    "wx-server-sdk": "~2.6.3"
+    "wx-server-sdk": "~2.6.3",
+    "sax": "1.4.4"
   },
   "private": true
 }

@@ -4,7 +4,8 @@
   "description": "环境初始化：幂等创建 users/counters/profiles 集合并探测可查询性",
   "main": "index.js",
   "dependencies": {
-    "wx-server-sdk": "~2.6.3"
+    "wx-server-sdk": "~2.6.3",
+    "sax": "1.4.4"
   },
   "private": true
 }
