@@ -49,7 +49,10 @@ function sanitizePatch(patch, existing) {
     for (const key of Object.keys(b)) {
       if (BASIC_KEYS.indexOf(key) < 0) continue; // 未知键静默剔除
       if (!isStr(b[key])) return { error: 'invalid basic.' + key };
-      if (LOCKED_BASIC.indexOf(key) >= 0 && lockedInit && b[key] !== eb[key]) {
+      // 历史/夹具文档可能在 basicInit 置位时缺少某个锁定字段（仅传了昵称/性别/生日等）：
+      // 缺省按空串比较，避免编辑页模板默认 '' 与 undefined 误判为改动而 basic locked
+      const prev = eb[key] === undefined || eb[key] === null ? '' : eb[key];
+      if (LOCKED_BASIC.indexOf(key) >= 0 && lockedInit && b[key] !== prev) {
         return { error: 'basic locked' };
       }
       nb[key] = b[key];

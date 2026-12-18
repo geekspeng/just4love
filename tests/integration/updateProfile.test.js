@@ -45,6 +45,21 @@ describe('cloudfunctions/updateProfile', () => {
     expect(res.profile.basicInit).toBe(true);
   });
 
+  test('basicInit 文档缺锁定字段（无 constellation）时：空串同值重提不误判 basic locked', async () => {
+    const db = createMockDb();
+    await loginWithOpenid('openid-a', db);
+    // 直连建档（如夹具/历史数据）只传了昵称/性别/生日 → basicInit=true 但无 constellation
+    await updateProfileByOpenid('openid-a', {
+      basic: { nickname: '小鱼', gender: '女', birthday: '1995-06-15' },
+    }, db);
+    // 编辑页模板会把缺失的 constellation 补成 ''，整段保存不应误报 basic locked
+    const res = await updateProfileByOpenid('openid-a', {
+      basic: { nickname: '小鱼', gender: '女', birthday: '1995-06-15', constellation: '', signature: '页保存' },
+    }, db);
+    expect(res.error).toBeUndefined();
+    expect(res.profile.basic.signature).toBe('页保存');
+  });
+
   test('patch 含未知顶层字段被拒绝', async () => {
     const db = createMockDb();
     await loginWithOpenid('openid-a', db);
