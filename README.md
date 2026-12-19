@@ -204,6 +204,30 @@ npm run test:e2e
 - [ ] mine 菜单：所有人见「我的认证/加入交友群」，仅管理员见「管理后台」
 - [ ] `npm test` 与 `npm run test:e2e` 全部通过
 
+## P5 部署与验收（匹配增强：恋爱 DNA + 匹配度 + 故事筛选）
+
+### 部署步骤
+
+1. **云函数**（微信开发者工具 CLI：`/Applications/wechatwebdevtools.app/Contents/MacOS/cli cloud functions deploy --env <真实环境ID> --names <函数名> --project <项目根> --remote-npm-install`）：
+   - 新增 2 个：`getDna`、`submitDna`；
+   - 修改 4 个：`setupDb`、`listProfiles`、`getProfileDetail`、`requestConsent`。
+   - 所有部署的云函数 `package.json` 均固定 `"sax": "1.4.4"`（云端 Nodejs16.13，sax ≥1.6 加载即崩）。
+2. **初始化题库**：部署后调用一次 `setupDb`（幂等）——在 `config/dnaQuestions` 写入三级问卷题库（已存在不覆盖）。
+3. **无需新集合**：DNA 存既有 `profiles.dna`，授权复用既有 `consents`（field 扩展 `dna`）。
+4. **兼容性与上限**：遇见列表候选集上限 1000（云数据库单次 get 上限），超出需后续游标分页；
+   故事筛选在内存执行。
+
+### 验收清单（对应设计文档 §10）
+
+- [ ] 恋爱 DNA 三级问卷可完成（初级 12 题 / 进阶 8 题 / 深层 8 题），顺序解锁，服务端计分写入 `profiles.dna`
+- [ ] DNA 页展示当前类型/中文昵称/已完成层级；已完成层级可重测覆盖
+- [ ] 资料卡展示「恋爱 DNA」概要（类型 + 昵称 + 层级）；列表卡片展示匹配度徽标
+- [ ] 遇见列表默认按匹配度加权排序（标签重合 50% + DNA 类型契合 50%，缺项退化，无数据按最新注册）
+- [ ] 筛选面板「故事话题」「故事类型」可用，云端过滤与既有维度取交集
+- [ ] 详情页展示双方匹配度、恋爱 DNA 详情授权行（申请→同意→解锁→撤销）与 DNA 详情
+- [ ] 列表 CardVO 不泄漏 `dna.answers`；`updateProfile` 不接受 `dna` 写入
+- [ ] `npm test` 与 `npm run test:e2e` 全部通过
+
 ## TypeScript
 
 E2E 测试用 TypeScript 编写（`tests/e2e/*.test.ts`），由 ts-jest 转换。
@@ -230,15 +254,12 @@ python3 scripts/gen-tabbar-icons.py
 
 主色 `#FF5A5F`（暖粉），定义在 `miniprogram/app.wxss` 的 CSS 变量 `--color-primary`。
 
-## 后续路线（待实现）
+## 后续路线
 
-骨架之外的真实功能，按依赖顺序：
+1.0.1 路线图 P1–P5 已全部落地。后续可选项：
 
-- [ ] 微信登录 + 用户资料入库（云数据库 `user` 集合）
-- [ ] 推荐列表云函数（条件筛选 + 分页）
-- [ ] 图片上传（云存储）
-- [ ] IM 聊天（云数据库 + 订阅消息）
-- [ ] 会员 / 支付（微信支付）
+- 附近的人（位置授权 + 距离展示；需先完成婚恋类目位置权限合规评估）
+- 会员 / 支付（微信支付）
 
 ## License
 
