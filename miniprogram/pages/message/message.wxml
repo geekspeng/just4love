@@ -21,9 +21,9 @@
       </view>
       <t-badge wx:if="{{!item.read}}" class="message__badge-host" dot />
       <view wx:if="{{item.type === 'consent_request' && !item.read}}" class="message__actions">
-        <t-button size="extra-small" variant="outline" data-consent-id="{{item.payload.consentId}}"
+        <t-button size="extra-small" variant="outline" custom-style="width:auto;min-width:0;" data-consent-id="{{item.payload.consentId}}"
                   data-action="approve" catchtap="onRespond">同意</t-button>
-        <t-button size="extra-small" variant="outline" data-consent-id="{{item.payload.consentId}}"
+        <t-button size="extra-small" variant="outline" custom-style="width:auto;min-width:0;" data-consent-id="{{item.payload.consentId}}"
                   data-action="reject" catchtap="onRespond">拒绝</t-button>
       </view>
     </view>

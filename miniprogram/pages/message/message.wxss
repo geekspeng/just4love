@@ -50,4 +50,6 @@
 .message__actions {
   display: flex;
   gap: 12rpx;
+  flex-shrink: 0;
+  margin-left: 16rpx;
 }

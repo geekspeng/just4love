@@ -6,6 +6,7 @@
       wx:for="{{list}}"
       wx:key="_id"
       profile="{{item}}"
+      verified="{{item.verified}}"
       bind:tap="onCardTap"
     />
   </view>
