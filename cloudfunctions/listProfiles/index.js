@@ -1,12 +1,131 @@
-// listProfiles 云函数 —— 「遇见」列表：筛选 + 分页 + 脱敏 + 实名标识
-// 入参 { filter, page, pageSize }；filter 各维度缺省/空即不过滤（空数组不得传入 _.in——匹配不到任何值）。
-// 返回 { list, page, hasMore }；list 项为 CardVO（不含 privacy/openid/userId，见数据契约）。
-// 排序：createdAt 倒序（最新注册在前；匹配度加权是 P5 的事）。
+// listProfiles 云函数 —— 「遇见」列表：筛选 + 匹配度加权排序 + 分页 + 脱敏 CardVO
+// 入参 { filter, page, pageSize }；filter 含既有标量维度 + storyTopic/storyType。
+// 流程：DB where/orderBy/limit(1000) → 内存过滤（下架/无感/故事）→ 匹配度 → 排序 → 内存切页。
+// 排序：有 matchScore 在前按 score 降序；无分在后；同分按 createdAt 降序（缺省回退 users.createdAt）→ _id 升序稳定。
 // 注意：模块顶层不得 require('wx-server-sdk')（集成测试直接 require 本文件）。
+
+// === 恋爱 DNA 纯逻辑（submitDna / listProfiles / getProfileDetail 三处同步副本）===
+// 云函数部署只打包 index.js，故内联；改一处必须三处逐字节同步（tests/unit/dna.test.js 校验）。
+const DNA_TYPES = [
+  'ISTJ', 'ISFJ', 'INFJ', 'INTJ', 'ISTP', 'ISFP', 'INFP', 'INTP',
+  'ESTP', 'ESFP', 'ENFP', 'ENTP', 'ESTJ', 'ESFJ', 'ENFJ', 'ENTJ',
+];
+const DNA_TYPE_LABELS = {
+  ISTJ: '务实守护者', ISFJ: '温暖照料者', INFJ: '深度理想家', INTJ: '冷静策略家',
+  ISTP: '灵活实干家', ISFP: '温柔体验家', INFP: '浪漫理想者', INTP: '好奇思考者',
+  ESTP: '行动冒险家', ESFP: '快乐气氛家', ENFP: '热情灵感家', ENTP: '机敏辩思者',
+  ESTJ: '高效组织者', ESFJ: '热心协调者', ENFJ: '鼓舞引路人', ENTJ: '果断领航者',
+};
+const DNA_BASE_BY_DISTANCE = { 0: 88, 1: 78, 2: 70, 3: 74, 4: 82 };
+const DNA_OVERRIDES = {
+  'ENFP-INFJ': 96, 'ENFP-INTJ': 95, 'ENFJ-INFP': 96, 'ENTP-INTJ': 90,
+  'ENTJ-INTP': 90, 'ESFP-ISTJ': 92, 'ESFP-ISFJ': 92, 'ESFJ-ISFP': 92,
+  'ESTJ-ISFP': 90, 'ENTJ-INFP': 88, 'ENFJ-INTP': 86, 'ENTP-INFJ': 88,
+  'ENFP-ISTJ': 84, 'ESFJ-ISTP': 86, 'ENFJ-ISFP': 88,
+};
+const DNA_AXES = [
+  { key: 'EI', poles: ['E', 'I'] }, { key: 'SN', poles: ['S', 'N'] },
+  { key: 'TF', poles: ['T', 'F'] }, { key: 'JP', poles: ['J', 'P'] },
+];
+
+function dnaCompat(a, b) {
+  if (DNA_TYPES.indexOf(a) < 0 || DNA_TYPES.indexOf(b) < 0) return null;
+  const pair = a < b ? a + '-' + b : b + '-' + a;
+  if (DNA_OVERRIDES[pair] !== undefined) return DNA_OVERRIDES[pair];
+  let d = 0;
+  for (let i = 0; i < 4; i += 1) if (a[i] !== b[i]) d += 1;
+  return DNA_BASE_BY_DISTANCE[d];
+}
+function dnaCompatTable() {
+  return DNA_TYPES.map((a) => DNA_TYPES.map((b) => dnaCompat(a, b)));
+}
+function dnaFlattenTags(tags) {
+  const set = new Set();
+  if (tags && typeof tags === 'object') {
+    for (const key of Object.keys(tags)) {
+      const arr = tags[key];
+      if (Array.isArray(arr)) for (const t of arr) if (typeof t === 'string' && t) set.add(t);
+    }
+  }
+  return set;
+}
+function dnaTagScore(tagsA, tagsB) {
+  const a = dnaFlattenTags(tagsA);
+  const b = dnaFlattenTags(tagsB);
+  if (a.size === 0 && b.size === 0) return null;
+  let common = 0;
+  for (const t of a) if (b.has(t)) common += 1;
+  return Math.round((common / (a.size + b.size - common)) * 100);
+}
+function dnaCombineScores(tag, compatScore) {
+  const hasT = typeof tag === 'number';
+  const hasC = typeof compatScore === 'number';
+  if (!hasT && !hasC) return null;
+  if (hasT && hasC) return Math.round((tag + compatScore) / 2);
+  return hasT ? tag : compatScore;
+}
+function dnaComputeMatch(myProfile, targetProfile) {
+  const my = myProfile || {};
+  const other = targetProfile || {};
+  const tag = dnaTagScore(my.tags, other.tags);
+  const myType = (my.dna && my.dna.type) || null;
+  const theirType = (other.dna && other.dna.type) || null;
+  const compatScore = (myType && theirType) ? dnaCompat(myType, theirType) : null;
+  const score = dnaCombineScores(tag, compatScore);
+  if (score === null) return null;
+  return { score, tagScore: tag, compatScore, myType, theirType };
+}
+function dnaEmptyAxes() {
+  return { EI: { E: 0, I: 0 }, SN: { S: 0, N: 0 }, TF: { T: 0, F: 0 }, JP: { J: 0, P: 0 } };
+}
+function dnaComputeAxes(levels, completedLevels, answers) {
+  const axes = dnaEmptyAxes();
+  const done = new Set(completedLevels || []);
+  for (const level of levels || []) {
+    if (!done.has(level.key)) continue;
+    for (const q of level.questions || []) {
+      const val = answers && answers[q.id];
+      const opt = (q.options || []).find((o) => o.value === val);
+      if (opt && axes[opt.axis] && axes[opt.axis][opt.pole] !== undefined) {
+        axes[opt.axis][opt.pole] += 1;
+      }
+    }
+  }
+  return axes;
+}
+function dnaDeriveType(axes) {
+  const a = axes || dnaEmptyAxes();
+  let type = '';
+  for (const { key, poles } of DNA_AXES) {
+    const c = a[key] || {};
+    type += (c[poles[0]] || 0) >= (c[poles[1]] || 0) ? poles[0] : poles[1];
+  }
+  return type;
+}
+function dnaToSummary(dna) {
+  if (!dna || !dna.type) return null;
+  return { level: dna.level, type: dna.type, typeLabel: dna.typeLabel };
+}
+const DNA_LIB = {
+  TYPES: DNA_TYPES, TYPE_LABELS: DNA_TYPE_LABELS, compat: dnaCompat, compatTable: dnaCompatTable,
+  flattenTags: dnaFlattenTags, tagScore: dnaTagScore, combineScores: dnaCombineScores,
+  computeMatch: dnaComputeMatch, computeAxes: dnaComputeAxes, deriveType: dnaDeriveType,
+  toSummary: dnaToSummary,
+};
+// === 恋爱 DNA 纯逻辑结束 ===
 
 const DEFAULT_PAGE_SIZE = 10;
 const MAX_PAGE_SIZE = 20;
+const MAX_CANDIDATES = 1000; // 云数据库单次 get 上限；超出需游标分页（README P5 注明）
 const VERIFIED_ROLES = ['verified', 'admin'];
+// 与 miniprogram/utils/options.js 的 STORY_TYPES / STORY_TOPICS 同步（部署根隔离）
+const STORY_TYPES = {
+  '生活日常': ['我的周末', '我的工作日常', '家乡的味道'],
+  '兴趣爱好': ['我的爱好', '一次难忘的旅行', '理想的约会'],
+  '情感心声': ['我为什么单身', '我的爱情观', '难忘的友情'],
+  '成长家庭': ['家庭对我的影响', '我最自豪的事', '未来五年规划'],
+};
+const STORY_TOPICS = Object.keys(STORY_TYPES).reduce((acc, k) => acc.concat(STORY_TYPES[k]), []);
 
 let db = null;
 function getDb() {
@@ -28,10 +147,10 @@ function toCardVO(p, role) {
     stories: p.stories || [],
     tags: p.tags || {},
     verified: VERIFIED_ROLES.indexOf(role) >= 0,
+    dna: dnaToSummary(p.dna),
   };
 }
 
-// filter → where 条件（空维度剔除）。年龄换算与前端 formatAge 同口径：当年 − 出生年。
 function buildWhere(db, filter, viewerOpenid) {
   const _ = db.command;
   const f = filter || {};
@@ -40,10 +159,9 @@ function buildWhere(db, filter, viewerOpenid) {
 
   if (Number.isFinite(f.ageMin) || Number.isFinite(f.ageMax)) {
     let cmd = null;
-    if (Number.isFinite(f.ageMax)) cmd = _.gte(year - f.ageMax + '-01-01'); // 年龄上限 → 出生年下限
+    if (Number.isFinite(f.ageMax)) cmd = _.gte(year - f.ageMax + '-01-01');
     if (Number.isFinite(f.ageMin)) {
-      const upper = _.lte(year - f.ageMin + '-12-31'); // 年龄下限 → 出生年上限
-      cmd = cmd ? cmd.lte(year - f.ageMin + '-12-31') : upper;
+      cmd = cmd ? cmd.lte(year - f.ageMin + '-12-31') : _.lte(year - f.ageMin + '-12-31');
     }
     where['basic.birthday'] = cmd;
   }
@@ -51,8 +169,7 @@ function buildWhere(db, filter, viewerOpenid) {
     let cmd = null;
     if (Number.isFinite(f.heightMin)) cmd = _.gte(f.heightMin);
     if (Number.isFinite(f.heightMax)) {
-      const upper = _.lte(f.heightMax);
-      cmd = cmd ? cmd.lte(f.heightMax) : upper;
+      cmd = cmd ? cmd.lte(f.heightMax) : _.lte(f.heightMax);
     }
     where['about.height'] = cmd;
   }
@@ -63,37 +180,85 @@ function buildWhere(db, filter, viewerOpenid) {
   return where;
 }
 
+// 故事筛选（内存）：storyTopic 精确匹配某话题；storyType 展开为类型内话题集合；未知值忽略
+function matchStoryFilter(p, f) {
+  const stories = Array.isArray(p.stories) ? p.stories : [];
+  if (typeof f.storyTopic === 'string' && STORY_TOPICS.indexOf(f.storyTopic) >= 0) {
+    if (!stories.some((s) => s && s.topic === f.storyTopic)) return false;
+  }
+  if (typeof f.storyType === 'string' && Object.prototype.hasOwnProperty.call(STORY_TYPES, f.storyType)) {
+    const topics = STORY_TYPES[f.storyType];
+    if (!stories.some((s) => s && topics.indexOf(s.topic) >= 0)) return false;
+  }
+  return true;
+}
+
 async function listProfilesByOpenid(openid, filter, page, pageSize, db) {
   const p = Math.max(1, Math.floor(Number(page) || 1));
   const size = Math.min(MAX_PAGE_SIZE, Math.max(1, Math.floor(Number(pageSize) || DEFAULT_PAGE_SIZE)));
-  // 无感排除：取我的全部 pass 目标；云数据库无 nin，采用「超额取回 + 内存过滤 + 内存切页」
-  // （补偿量 = 全量无感数，保证任意页窗口精确；skip 移除，统一从头取）
-  // wx-server-sdk 云函数端 get() 默认上限 100 条：pass 记录超 100 会导致排除不完整，显式取满上限
+  const f = filter || {};
+
   const passed = await db.collection('interactions')
     .where({ fromOpenid: openid, type: 'pass' }).limit(1000).get();
   const passedIds = new Set(passed.data.map((d) => d.targetId));
-  // 量级假设：单页窗口 + 全量无感数使 fetchLimit ≤ 云数据库单次 get 上限 1000（当前规模远不及；超限时需改游标分页）
-  const fetchLimit = (p - 1) * size + size + 1 + passedIds.size; // 页尾 + hasMore 探测 + 无感补偿
-  const got = await db.collection('profiles')
-    .where(buildWhere(db, filter, openid))
-    .orderBy('createdAt', 'desc')
-    .skip(0)
-    .limit(fetchLimit)
-    .get();
-  // 无感排除 + 下架排除（listed 缺省视为上架，旧数据零迁移）
-  const filtered = got.data.filter((r) => r.listed !== false && !passedIds.has(r._id));
-  const hasMore = filtered.length > p * size;
-  const rows = hasMore ? filtered.slice(0, p * size) : filtered;
-  const pageRows = rows.slice((p - 1) * size, p * size);
 
-  // join users 拿角色 → verified 标识；查不到的用户按 normal 处理
+  const got = await db.collection('profiles')
+    .where(buildWhere(db, f, openid))
+    .orderBy('createdAt', 'desc')
+    .limit(MAX_CANDIDATES)
+    .get();
+
+  const candidates = got.data.filter(
+    (r) => r.listed !== false && !passedIds.has(r._id) && matchStoryFilter(r, f)
+  );
+
+  let viewer = null;
+  if (openid) {
+    const mine = await db.collection('profiles').where({ openid }).get();
+    viewer = mine.data[0] || null;
+  }
+
+  // createdAt 缺失回退 users.createdAt（P3 遗留）
+  const missing = candidates.filter((r) => !r.createdAt).map((r) => r.openid);
+  const fallback = {};
+  if (missing.length > 0) {
+    const us = await db.collection('users').where({ openid: db.command.in(missing) }).get();
+    for (const u of us.data) fallback[u.openid] = u.createdAt || '';
+  }
+  const effectiveCreatedAt = (r) => r.createdAt || fallback[r.openid] || '';
+
+  const matchMap = {};
+  for (const r of candidates) {
+    matchMap[r._id] = viewer ? dnaComputeMatch(viewer, r) : null;
+  }
+
+  candidates.sort((a, b) => {
+    const sa = matchMap[a._id] ? matchMap[a._id].score : null;
+    const sb = matchMap[b._id] ? matchMap[b._id].score : null;
+    if (sa !== null && sb === null) return -1;
+    if (sa === null && sb !== null) return 1;
+    if (sa !== null && sb !== null && sa !== sb) return sb - sa;
+    const ca = effectiveCreatedAt(a);
+    const cb = effectiveCreatedAt(b);
+    if (ca !== cb) return ca < cb ? 1 : -1;
+    if (a._id !== b._id) return a._id < b._id ? -1 : 1;
+    return 0;
+  });
+
+  const hasMore = candidates.length > p * size;
+  const pageRows = candidates.slice((p - 1) * size, p * size);
+
   const roleMap = {};
   const openids = pageRows.map((r) => r.openid);
   if (openids.length > 0) {
     const users = await db.collection('users').where({ openid: db.command.in(openids) }).get();
     for (const u of users.data) roleMap[u.openid] = u.role;
   }
-  const list = pageRows.map((r) => toCardVO(r, roleMap[r.openid]));
+  const list = pageRows.map((r) => {
+    const vo = toCardVO(r, roleMap[r.openid]);
+    vo.matchScore = matchMap[r._id] ? matchMap[r._id].score : null;
+    return vo;
+  });
   return { list, page: p, hasMore };
 }
 
@@ -110,3 +275,4 @@ exports.main = async (event) => {
   }
 };
 exports.listProfilesByOpenid = listProfilesByOpenid;
+exports.dnaLib = DNA_LIB;

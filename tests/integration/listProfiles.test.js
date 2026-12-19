@@ -32,6 +32,13 @@ function seed() {
   });
 }
 
+const DNA_FULL = {
+  version: 1, level: 1, completedLevels: ['basic'],
+  answers: { 'basic-q1': 'A' },
+  axes: { EI: { E: 3, I: 0 }, SN: { S: 3, N: 0 }, TF: { T: 3, F: 0 }, JP: { J: 3, P: 0 } },
+  type: 'ESTJ', typeLabel: '高效组织者', updatedAt: '2026-12-19T00:00:00Z',
+};
+
 describe('cloudfunctions/listProfiles', () => {
   test('只返回 basicInit 且排除自己；按 createdAt 倒序', async () => {
     const res = await listProfilesByOpenid('o-viewer', {}, 1, 10, seed());
@@ -80,7 +87,11 @@ describe('cloudfunctions/listProfiles', () => {
     const res = await listProfilesByOpenid('o-viewer', { educations: ['本科'], ageMax: 32 }, 1, 10, seed());
     expect(res.list.map((p) => p._id)).toEqual(['pB']);
     const vo = res.list[0];
-    expect(Object.keys(vo).sort()).toEqual(['_id', 'about', 'album', 'basic', 'stories', 'tags', 'verified']);
+    expect(Object.keys(vo).sort()).toEqual([
+      '_id', 'about', 'album', 'basic', 'dna', 'matchScore', 'stories', 'tags', 'verified',
+    ]);
+    expect(vo.dna).toBeNull();
+    expect(vo.matchScore).toBe(100); // 查看者 pSelf 与 pB 默认标签均为 旅行 → 标签分 100
     expect(vo.verified).toBe(true); // o-b 的 role=verified
   });
 
@@ -143,5 +154,164 @@ describe('cloudfunctions/listProfiles', () => {
     });
     const res = await listProfilesByOpenid('o-viewer', {}, 1, 10, db);
     expect(res.list.map((x) => x._id)).toEqual(['pOn']); // pOff 被下架排除
+  });
+
+  test('dna 概要 + matchScore：不泄漏 answers；加权排序（有分在前 score 降序，无分后 createdAt 降序）', async () => {
+    const db = createMockDb({
+      users: {
+        uViewer: { _id: 'uViewer', openid: 'o-viewer', role: 'normal', guestNo: 'J0001' },
+        uA: { _id: 'uA', openid: 'o-a', role: 'normal', guestNo: 'J0002' },
+        uB: { _id: 'uB', openid: 'o-b', role: 'normal', guestNo: 'J0003' },
+        uC: { _id: 'uC', openid: 'o-c', role: 'normal', guestNo: 'J0004' },
+        uD: { _id: 'uD', openid: 'o-d', role: 'normal', guestNo: 'J0005' },
+      },
+      profiles: {
+        pViewer: profile('pViewer', 'o-viewer', '2026-08-01T00:00:00Z', {
+          tags: { hobby: ['旅行', '美食'] }, dna: Object.assign({}, DNA_FULL, { type: 'ENFP', typeLabel: '热情灵感家' }),
+        }),
+        pA: profile('pA', 'o-a', '2026-08-01T00:00:00Z', {
+          tags: { hobby: ['旅行', '美食'] }, dna: Object.assign({}, DNA_FULL, { type: 'INFJ', typeLabel: '深度理想家' }),
+        }), // tag 100 + compat ENFP-INFJ 96 → 98
+        pB: profile('pB', 'o-b', '2026-08-05T00:00:00Z', {
+          tags: { hobby: ['摄影'] }, dna: Object.assign({}, DNA_FULL, { type: 'ESTP', typeLabel: '行动冒险家' }),
+        }), // tag 0 + compat ENFP-ESTP 70 → 35
+        pC: profile('pC', 'o-c', '2026-08-03T00:00:00Z', { tags: { hobby: ['旅行'] } }), // tag 50，无 dna → 50
+        pD: profile('pD', 'o-d', '2026-08-09T00:00:00Z', { tags: { hobby: ['电影'] } }), // tag 0（并集非空），无 dna → 0
+      },
+    });
+    const res = await listProfilesByOpenid('o-viewer', {}, 1, 10, db);
+    expect(res.list.map((x) => x._id)).toEqual(['pA', 'pC', 'pB', 'pD']);
+    expect(res.list.map((x) => x.matchScore)).toEqual([98, 50, 35, 0]);
+    const a = res.list[0];
+    expect(a.dna).toEqual({ level: 1, type: 'INFJ', typeLabel: '深度理想家' });
+    expect(a.dna.answers).toBeUndefined();
+    expect(a.dna.axes).toBeUndefined();
+    expect(res.list.map((x) => x.dna)).toEqual([
+      { level: 1, type: 'INFJ', typeLabel: '深度理想家' },
+      null,
+      { level: 1, type: 'ESTP', typeLabel: '行动冒险家' },
+      null,
+    ]);
+  });
+
+  test('双空候选 matchScore=null 排在最后（即使 createdAt 最新）', async () => {
+    const db = createMockDb({
+      users: { uViewer: { _id: 'uViewer', openid: 'o-viewer', role: 'normal' } },
+      profiles: {
+        pViewer: profile('pViewer', 'o-viewer', '2026-08-01T00:00:00Z', {
+          tags: {}, dna: Object.assign({}, DNA_FULL, { type: 'ENFP' }),
+        }),
+        pA: profile('pA', 'o-a', '2026-08-01T00:00:00Z', { tags: {}, dna: Object.assign({}, DNA_FULL, { type: 'INFJ' }) }),
+        pC: profile('pC', 'o-c', '2026-08-02T00:00:00Z', { tags: { hobby: ['旅行'] } }),
+        pD: profile('pD', 'o-d', '2026-08-09T00:00:00Z', { tags: {} }),
+      },
+    });
+    const res = await listProfilesByOpenid('o-viewer', {}, 1, 10, db);
+    // pA：无标签 + ENFP-INFJ 96 → 96；pC：标签并集非空且无交集 → 0；pD：双空 → null
+    expect(res.list.map((x) => x._id)).toEqual(['pA', 'pC', 'pD']);
+    expect(res.list.map((x) => x.matchScore)).toEqual([96, 0, null]);
+  });
+
+  test('加权排序跨页一致：分页后顺序与全量一致', async () => {
+    const db = createMockDb({
+      users: { uViewer: { _id: 'uViewer', openid: 'o-viewer', role: 'normal' } },
+      profiles: {
+        pViewer: profile('pViewer', 'o-viewer', '2026-08-01T00:00:00Z', {
+          tags: { hobby: ['旅行', '美食'] }, dna: Object.assign({}, DNA_FULL, { type: 'ENFP' }),
+        }),
+        pA: profile('pA', 'o-a', '2026-08-01T00:00:00Z', {
+          tags: { hobby: ['旅行', '美食'] }, dna: Object.assign({}, DNA_FULL, { type: 'INFJ' }),
+        }),
+        pB: profile('pB', 'o-b', '2026-08-05T00:00:00Z', { tags: { hobby: ['摄影'] }, dna: Object.assign({}, DNA_FULL, { type: 'ESTP' }) }),
+        pC: profile('pC', 'o-c', '2026-08-03T00:00:00Z', { tags: { hobby: ['旅行'] } }),
+        pD: profile('pD', 'o-d', '2026-08-09T00:00:00Z', { tags: { hobby: ['电影'] } }),
+      },
+    });
+    const p1 = await listProfilesByOpenid('o-viewer', {}, 1, 2, db);
+    expect(p1.list.map((x) => x._id)).toEqual(['pA', 'pC']);
+    expect(p1.hasMore).toBe(true);
+    const p2 = await listProfilesByOpenid('o-viewer', {}, 2, 2, db);
+    expect(p2.list.map((x) => x._id)).toEqual(['pB', 'pD']);
+    expect(p2.hasMore).toBe(false);
+  });
+
+  test('无资料查看者（有 users 无 profile）：matchScore 恒 null，排序退化为 createdAt 倒序', async () => {
+    // seed() 的 o-viewer 拥有 pSelf 资料会算出标签分，此处显式构造只有 users 文档、无 profile 的查看者
+    const db = createMockDb({
+      users: {
+        uViewer: { _id: 'uViewer', openid: 'o-viewer', role: 'normal', guestNo: 'J0001' },
+        uB: { _id: 'uB', openid: 'o-b', role: 'verified', guestNo: 'J0002' },
+      },
+      profiles: {
+        pB: profile('pB', 'o-b', '2026-08-03T00:00:00Z'),
+        pD: profile('pD', 'o-d', '2026-08-02T00:00:00Z'),
+        pE: profile('pE', 'o-e', '2026-08-05T00:00:00Z'),
+      },
+    });
+    const res = await listProfilesByOpenid('o-viewer', {}, 1, 10, db);
+    expect(res.list.every((x) => x.matchScore === null)).toBe(true);
+    expect(res.list.map((x) => x._id)).toEqual(['pE', 'pB', 'pD']);
+  });
+
+  test('同分按 createdAt 降序、再按 _id 升序稳定', async () => {
+    const db = createMockDb({
+      profiles: {
+        p1: profile('p1', 'o-1', '2026-08-02T00:00:00Z', { tags: {} }),
+        p2: profile('p2', 'o-2', '2026-08-03T00:00:00Z', { tags: {} }),
+        p3: profile('p3', 'o-3', '2026-08-03T00:00:00Z', { tags: {} }),
+      },
+    });
+    const res = await listProfilesByOpenid('o-viewer', {}, 1, 10, db);
+    // 无查看者资料 → 全无分 → createdAt 倒序；p2/p3 同 createdAt → _id 升序
+    expect(res.list.map((x) => x._id)).toEqual(['p2', 'p3', 'p1']);
+  });
+
+  test('createdAt 缺失回退 users.createdAt 参与排序', async () => {
+    const db = createMockDb({
+      users: {
+        u1: { _id: 'u1', openid: 'o-1', role: 'normal', createdAt: '2026-08-09T00:00:00Z' }, // 回退后比 p2 新
+        u2: { _id: 'u2', openid: 'o-2', role: 'normal', createdAt: '2026-08-01T00:00:00Z' },
+      },
+      profiles: {
+        p1: profile('p1', 'o-1', '2026-08-05T00:00:00Z', { createdAt: undefined }), // 自身缺 createdAt → 回退 08-09
+        p2: profile('p2', 'o-2', '2026-08-02T00:00:00Z'),
+      },
+    });
+    const res = await listProfilesByOpenid('o-viewer', {}, 1, 10, db);
+    expect(res.list.map((x) => x._id)).toEqual(['p1', 'p2']); // p1 回退 08-09 > p2 08-02
+  });
+
+  test('故事话题筛选 storyTopic：只保留含该话题故事的嘉宾；与其他筛选取交集', async () => {
+    const db = createMockDb({
+      users: { uA: { _id: 'uA', openid: 'o-a', role: 'normal' }, uB: { _id: 'uB', openid: 'o-b', role: 'normal' }, uC: { _id: 'uC', openid: 'o-c', role: 'normal' } },
+      profiles: {
+        pA: profile('pA', 'o-a', '2026-08-01T00:00:00Z', { stories: [{ topic: '我的周末', audioFileID: 'cloud://a.mp3' }] }),
+        pB: profile('pB', 'o-b', '2026-08-03T00:00:00Z', { stories: [{ topic: '一次难忘的旅行', audioFileID: 'cloud://b.mp3' }] }),
+        pC: profile('pC', 'o-c', '2026-08-02T00:00:00Z', { stories: [{ topic: '我的周末', audioFileID: 'cloud://c.mp3' }] }),
+      },
+    });
+    const res = await listProfilesByOpenid('o-viewer', { storyTopic: '我的周末' }, 1, 10, db);
+    expect(res.list.map((x) => x._id)).toEqual(['pC', 'pA']); // 按 createdAt 倒序
+    const combo = await listProfilesByOpenid('o-viewer', { storyTopic: '我的周末', jobs: ['金融'] }, 1, 10, db);
+    expect(combo.list).toHaveLength(0); // 默认职业互联网/IT → 交集为空
+  });
+
+  test('故事类型筛选 storyType：展开为类型内话题集合；未知值忽略', async () => {
+    const db = createMockDb({
+      profiles: {
+        p1: profile('p1', 'o-1', '2026-08-01T00:00:00Z', { stories: [{ topic: '我的爱好', audioFileID: 'cloud://1.mp3' }] }),
+        p2: profile('p2', 'o-2', '2026-08-03T00:00:00Z', { stories: [{ topic: '一次难忘的旅行', audioFileID: 'cloud://2.mp3' }] }),
+        p3: profile('p3', 'o-3', '2026-08-02T00:00:00Z', { stories: [{ topic: '我的周末', audioFileID: 'cloud://3.mp3' }] }),
+      },
+    });
+    // 『兴趣爱好』类 = 我的爱好/一次难忘的旅行/理想的约会
+    const res = await listProfilesByOpenid('o-viewer', { storyType: '兴趣爱好' }, 1, 10, db);
+    expect(res.list.map((x) => x._id)).toEqual(['p2', 'p1']);
+    // 未知类型忽略 → 全部返回（createdAt 倒序）
+    const unknown = await listProfilesByOpenid('o-viewer', { storyType: '不存在' }, 1, 10, db);
+    expect(unknown.list.map((x) => x._id)).toEqual(['p2', 'p3', 'p1']);
+    // 未知话题忽略
+    const unknownTopic = await listProfilesByOpenid('o-viewer', { storyTopic: '不存在' }, 1, 10, db);
+    expect(unknownTopic.list).toHaveLength(3);
   });
 });
