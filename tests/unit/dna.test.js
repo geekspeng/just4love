@@ -1,0 +1,106 @@
+// tests/unit/dna.test.js —— 恋爱 DNA 纯逻辑（计分/16 型/兼容表/标签与匹配度）
+const { dnaLib } = require('../../cloudfunctions/submitDna/index.js');
+const { DNA_BANK } = require('../../cloudfunctions/setupDb/index.js');
+
+// 按题库给某级全选同一选项（A 或 B）
+function answersFor(levelKey, value) {
+  const lv = DNA_BANK.levels.find((l) => l.key === levelKey);
+  const out = {};
+  lv.questions.forEach((q) => { out[q.id] = value; });
+  return out;
+}
+
+describe('dnaLib 16 型兼容表', () => {
+  test('16 型与中文昵称一一对应', () => {
+    expect(dnaLib.TYPES).toHaveLength(16);
+    dnaLib.TYPES.forEach((t) => expect(typeof dnaLib.TYPE_LABELS[t]).toBe('string'));
+    expect(Object.keys(dnaLib.TYPE_LABELS)).toHaveLength(16);
+  });
+
+  test('兼容表：16×16、对称、值域 40..100 整数、对角线 88', () => {
+    const table = dnaLib.compatTable();
+    expect(table).toHaveLength(16);
+    table.forEach((row, i) => {
+      expect(row).toHaveLength(16);
+      row.forEach((v, j) => {
+        expect(Number.isInteger(v)).toBe(true);
+        expect(v).toBeGreaterThanOrEqual(40);
+        expect(v).toBeLessThanOrEqual(100);
+        expect(v).toBe(table[j][i]);
+      });
+      expect(row[i]).toBe(88);
+    });
+  });
+
+  test('锚点对（策展覆盖高于基础分）与越界返回 null', () => {
+    expect(dnaLib.compat('ENFP', 'INFJ')).toBe(96);
+    expect(dnaLib.compat('INTJ', 'ENFP')).toBe(95);
+    expect(dnaLib.compat('INFP', 'ENFJ')).toBe(96);
+    expect(dnaLib.compat('ESFJ', 'ISTP')).toBe(86);
+    expect(dnaLib.compat('INFJ', 'ESTP')).toBe(82); // 4 字母全异基础分
+    expect(dnaLib.compat('ENFP', 'ESTP')).toBe(70); // 2 字母不同基础分
+    expect(dnaLib.compat('XXXX', 'ENFP')).toBeNull();
+  });
+});
+
+describe('dnaLib 标签与匹配度', () => {
+  test('tagScore：双空 null、同集 100、无交集 0、部分交集取整、对称', () => {
+    expect(dnaLib.tagScore({}, {})).toBeNull();
+    expect(dnaLib.tagScore(null, null)).toBeNull();
+    expect(dnaLib.tagScore({ hobby: ['旅行'] }, { hobby: ['旅行'] })).toBe(100);
+    expect(dnaLib.tagScore({ hobby: ['旅行'] }, { hobby: ['摄影'] })).toBe(0);
+    expect(dnaLib.tagScore({ hobby: ['旅行', '美食'] }, { hobby: ['美食', '摄影'] })).toBe(33);
+    expect(dnaLib.tagScore({ hobby: ['旅行', '美食'] }, { hobby: ['美食', '摄影'] }))
+      .toBe(dnaLib.tagScore({ hobby: ['美食', '摄影'] }, { hobby: ['旅行', '美食'] }));
+  });
+
+  test('combineScores：双项平均、单项退化、全无 null', () => {
+    expect(dnaLib.combineScores(50, 96)).toBe(73);
+    expect(dnaLib.combineScores(50, null)).toBe(50);
+    expect(dnaLib.combineScores(null, 80)).toBe(80);
+    expect(dnaLib.combineScores(null, null)).toBeNull();
+  });
+
+  test('computeMatch：标签 + DNA 双项；缺项退化；全无返回 null', () => {
+    const me = { tags: { hobby: ['旅行', '美食'] }, dna: { type: 'ENFP' } };
+    const target = { tags: { hobby: ['美食', '摄影'] }, dna: { type: 'INFJ' } };
+    expect(dnaLib.computeMatch(me, target)).toEqual({
+      score: 65, tagScore: 33, compatScore: 96, myType: 'ENFP', theirType: 'INFJ',
+    });
+    const tagOnly = dnaLib.computeMatch(me, { tags: { hobby: ['美食', '摄影'] } });
+    expect(tagOnly).toEqual({ score: 33, tagScore: 33, compatScore: null, myType: 'ENFP', theirType: null });
+    const dnaOnly = dnaLib.computeMatch({ dna: { type: 'ENFP' } }, { dna: { type: 'INFJ' } });
+    expect(dnaOnly).toEqual({ score: 96, tagScore: null, compatScore: 96, myType: 'ENFP', theirType: 'INFJ' });
+    expect(dnaLib.computeMatch({}, {})).toBeNull();
+  });
+});
+
+describe('dnaLib 计分与类型', () => {
+  test('初级全选 A → ESTJ；全选 B → INFP（无平票）', () => {
+    const aAxes = dnaLib.computeAxes(DNA_BANK.levels, ['basic'], answersFor('basic', 'A'));
+    expect(aAxes).toEqual({
+      EI: { E: 3, I: 0 }, SN: { S: 3, N: 0 }, TF: { T: 3, F: 0 }, JP: { J: 3, P: 0 },
+    });
+    expect(dnaLib.deriveType(aAxes)).toBe('ESTJ');
+    const bAxes = dnaLib.computeAxes(DNA_BANK.levels, ['basic'], answersFor('basic', 'B'));
+    expect(dnaLib.deriveType(bAxes)).toBe('INFP');
+  });
+
+  test('三级累计每轴 7 题（奇数）永不平票；未完成层级答案不计分', () => {
+    const answers = Object.assign(
+      {}, answersFor('basic', 'A'), answersFor('advanced', 'A'), answersFor('deep', 'A')
+    );
+    const all = dnaLib.computeAxes(DNA_BANK.levels, ['basic', 'advanced', 'deep'], answers);
+    expect(all.EI).toEqual({ E: 7, I: 0 });
+    expect(dnaLib.deriveType(all)).toBe('ESTJ');
+    const partial = dnaLib.computeAxes(DNA_BANK.levels, ['basic'], answers);
+    expect(partial.EI).toEqual({ E: 3, I: 0 });
+  });
+
+  test('toSummary：无 dna/无 type → null；有则只暴露概要三字段', () => {
+    expect(dnaLib.toSummary(null)).toBeNull();
+    expect(dnaLib.toSummary({ level: 1 })).toBeNull();
+    expect(dnaLib.toSummary({ level: 1, type: 'ESTJ', typeLabel: '高效组织者', answers: { x: 'A' } }))
+      .toEqual({ level: 1, type: 'ESTJ', typeLabel: '高效组织者' });
+  });
+});

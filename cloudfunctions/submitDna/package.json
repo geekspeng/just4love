@@ -1,0 +1,11 @@
+{
+  "name": "submitDna",
+  "version": "1.0.0",
+  "description": "提交恋爱 DNA 问卷并计分写入 profiles.dna",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3",
+    "sax": "1.4.4"
+  },
+  "private": true
+}
