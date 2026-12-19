@@ -166,6 +166,14 @@ describe('components/filter-panel', () => {
       filter: { storyTopic: '我的周末', storyType: '兴趣爱好' },
     });
 
+    // 回显当前值；选择「不限」(value='') 清空该字段
+    comp.instance.onTapRange({ currentTarget: { dataset: { field: 'storyTopic' } } });
+    expect(comp.data.pickerValue).toEqual(['我的周末']);
+    comp.instance.onRangeConfirm({ detail: { value: [''] } });
+    expect(comp.data.selStoryTopic).toBe('');
+    comp.instance.onApply();
+    expect(spy).toHaveBeenLastCalledWith('change', { filter: { storyType: '兴趣爱好' } });
+
     // 不选（回显空/不限）不输出字段
     const comp2 = render();
     const spy2 = jest.fn();

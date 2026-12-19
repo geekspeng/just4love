@@ -54,3 +54,32 @@ describe('cloudfunctions/setupDb seedDnaQuestions', () => {
     expect((await db.collection('config').doc('dnaQuestions').get()).data.version).toBe(99);
   });
 });
+
+describe('cloudfunctions/setupDb 种子错误区分（非「不存在」不覆盖）', () => {
+  function failingGetDb(message, code) {
+    const setCalls = [];
+    return {
+      setCalls,
+      db: {
+        collection: () => ({
+          doc: () => ({
+            get: async () => { const err = new Error(message); err.errCode = code; throw err; },
+            set: async ({ data }) => { setCalls.push(data); return { updated: 1 }; },
+          }),
+        }),
+      },
+    };
+  }
+
+  test('题库读取失败（网络/权限）原样抛出且不写默认题库', async () => {
+    const f = failingGetDb('network timeout', -1);
+    await expect(seedDnaQuestions(f.db)).rejects.toThrow('network timeout');
+    expect(f.setCalls).toHaveLength(0);
+  });
+
+  test('配额读取失败（权限）原样抛出且不写默认配额', async () => {
+    const f = failingGetDb('permission denied', -502003);
+    await expect(seedQuotaConfig(f.db)).rejects.toThrow('permission denied');
+    expect(f.setCalls).toHaveLength(0);
+  });
+});

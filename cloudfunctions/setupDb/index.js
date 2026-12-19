@@ -124,28 +124,39 @@ const DNA_BANK = {
   ],
 };
 
-// 幂等写入 config/dnaQuestions：不存在则建，存在不动
-async function seedDnaQuestions(db) {
-  const doc = db.collection('config').doc('dnaQuestions');
+// 仅「文档不存在」（首次初始化）才视为可写入；网络/权限等读取错误原样抛出，
+// 避免瞬时读取失败把已策划的题库/配额覆盖成默认值。
+function isDocNotFound(e) {
+  if (!e) return false;
+  const code = e.errCode !== undefined ? e.errCode : e.code;
+  if (code === 'DATABASE_DOCUMENT_NOT_EXIST' || code === 'DOCUMENT_NOT_EXIST') return true;
+  const msg = String(e.errMsg || e.message || e);
+  return /does not exist|not exist|not found|不存在/i.test(msg);
+}
+
+// 幂等写入 config/<id>：不存在则建，存在不动
+async function seedConfigDoc(db, id, data) {
+  const doc = db.collection('config').doc(id);
   try {
     await doc.get();
     return 'exists';
   } catch (e) {
-    await doc.set({ data: JSON.parse(JSON.stringify(DNA_BANK)) });
-    return 'created';
+    if (!isDocNotFound(e)) throw e;
   }
+  await doc.set({ data });
+  return 'created';
+}
+
+// 幂等写入 config/dnaQuestions：不存在则建，存在不动
+async function seedDnaQuestions(db) {
+  return seedConfigDoc(db, 'dnaQuestions', JSON.parse(JSON.stringify(DNA_BANK)));
 }
 
 // 幂等写入 config/quotas：不存在则建默认，存在不动（控制台改过的不覆盖）
 async function seedQuotaConfig(db) {
-  const doc = db.collection('config').doc('quotas');
-  try {
-    await doc.get();
-    return 'exists';
-  } catch (e) {
-    await doc.set({ data: { normal: DEFAULT_QUOTAS.normal, verified: DEFAULT_QUOTAS.verified } });
-    return 'created';
-  }
+  return seedConfigDoc(db, 'quotas', {
+    normal: DEFAULT_QUOTAS.normal, verified: DEFAULT_QUOTAS.verified,
+  });
 }
 
 exports.main = async () => {

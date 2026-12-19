@@ -132,7 +132,7 @@
 ### 2.2 `listProfiles`
 
 - 入参增加可选 `filter.storyTopic`、`filter.storyType`（见 §3）。
-- 流程：DB `where`（既有标量筛选）→ `orderBy('createdAt','desc')` → `limit(1000)` 取候选（原实现是页窗口 fetchLimit；改为候选上限 1000，数据量超限时需游标分页，README 注明限制）→ 内存过滤：`listed !== false`、无感 pass 排除、故事筛选 → 查看者资料（按 openid 查 profiles，游客为无）→ 为每个候选计算 match → 排序 → 内存切页。
+- 流程：DB `where`（既有标量筛选）→ `orderBy('createdAt','desc')` → 按 1000/批 `skip` 分批取全量候选（云数据库单次 get 上限；原单批 1000 会截断且偏最新注册，已改分批）→ 内存过滤：`listed !== false`、无感 pass 排除（pass 列表同样分批取全量）、故事筛选 → 查看者资料（按 openid 查 profiles，游客为无）→ 为每个候选计算 match → 排序 → 内存切页。
   - 排序：有 `score` 的在前按 `score` 降序；无 score 的在后；同分/后排按 `createdAt` 降序（缺失时按 `users.createdAt` 回填参与排序，P3 遗留项）→ `_id` 升序稳定兜底。
   - `hasMore = filtered.length > page * pageSize`。
   - `verified` 仍按 users.role 仅对当前页行查询（沿用）。
@@ -210,9 +210,9 @@ const STORY_TYPES = {
 
 ## 6. 文档与部署
 
-- 新增云函数：`getDna`、`submitDna`（package.json 含 `wx-server-sdk ~2.6.3` 与固定 `"sax": "1.4.4"` + package-lock 同步）。
+- 新增云函数：`getDna`、`submitDna`（package.json 含 `wx-server-sdk ~2.6.3` 与固定 `"sax": "1.4.4"`；仓库未为新增云函数提供 package-lock，`--remote-npm-install` 部署已验证）。
 - 修改云函数：`setupDb`（种子题库）、`listProfiles`、`getProfileDetail`、`requestConsent`。
-- README 新增「P5 部署与验收」：部署清单（新增 2 + 修改 4）、部署后调一次 `setupDb` 播种 `config/dnaQuestions`、1000 候选上限说明、验收清单。
+- README 新增「P5 部署与验收」：部署清单（新增 2 + 修改 4）、部署后调一次 `setupDb` 播种 `config/dnaQuestions`、候选分批拉取说明、首次部署 Creating 状态重试说明、验收清单。
 - 路线图 spec 状态行：P5 完成；README「后续路线」更新。
 - 新集合：无（题库在既有 `config`，DNA 在既有 `profiles`，授权复用 `consents`）。
 
@@ -220,5 +220,5 @@ const STORY_TYPES = {
 
 - 不做「附近的人」（位置权限合规待单独评估）。
 - 不改 IM/支付；`updateProfile` 不接受 dna 写入。
-- 候选集上限 1000（云数据库单次 get 限制）；超限需后续游标分页（README 注明）。
+- 候选集全量分批拉取（1000/批 `skip`），不受云数据库单次 get 上限截断；候选极多时内存排序成本随数据量增长（后续如需可改游标分页）。
 - 兼容表是人工策展的启发式分数，非心理测量学结论（文案不宣称科学测评）。

@@ -39,6 +39,20 @@ function callCloud(mp: MiniProgram, name: string, data?: Record<string, unknown>
 describe('P5 匹配增强 E2E（真实云函数）', () => {
   let session: ConnectedSession;
   let mp: MiniProgram;
+  // 账号若曾完成进阶/深层（非本文件遗留），类型由各已完成层累计轴值决定，不再必然是「仅初级全 A → ESTJ」；
+  // 字面量断言只在 basicOnly 时成立，其余仅断言结构一致（计分正确性由集成测试锁定）。
+  const state = { basicOnly: true };
+
+  async function submitBasic(m: MiniProgram, value: 'A' | 'B'): Promise<any> {
+    const g = await callCloud(m, 'getDna', {});
+    const basic = (g.levels || []).find((l: any) => l.key === 'basic');
+    if (!basic) throw new Error('getDna missing basic level: ' + JSON.stringify(g));
+    const answers: Record<string, string> = {};
+    basic.questions.forEach((q: any) => { answers[q.id] = value; });
+    const res = await callCloud(m, 'submitDna', { levelKey: 'basic', answers });
+    if (!res || !res.dna) throw new Error('submitDna basic failed: ' + JSON.stringify(res));
+    return res.dna;
+  }
 
   beforeAll(async () => {
     session = await getSharedSession();
@@ -62,6 +76,9 @@ describe('P5 匹配增强 E2E（真实云函数）', () => {
       const upd = await callCloud(mp, 'updateProfile', { patch: { basic } });
       if (upd && upd.error) throw new Error('updateProfile failed: ' + JSON.stringify(upd));
     }
+    const g0 = await callCloud(mp, 'getDna', {});
+    const done0: string[] = (g0 && g0.dna && g0.dna.completedLevels) || [];
+    state.basicOnly = !done0.some((k) => k !== 'basic');
   }, 120000);
 
   it('getDna：三级题库真实下发，选项不暴露计分轴', async () => {
@@ -99,40 +116,43 @@ describe('P5 匹配增强 E2E（真实云函数）', () => {
     await waitFor(async () => {
       const dna = await pageData<any>(mp, 'dna');
       const submitting = await pageData<boolean>(mp, 'submitting');
-      return !submitting && !!(dna && dna.type === 'ESTJ');
+      return !submitting && !!(dna && dna.type && (!state.basicOnly || dna.type === 'ESTJ'));
     });
     const dna = await pageData<any>(mp, 'dna');
-    expect(dna.type).toBe('ESTJ');
-    expect(dna.typeLabel).toBe('高效组织者');
-    expect(dna.level).toBe(1);
-    expect(dna.completedLevels).toEqual(['basic']);
+    expect(dna.type).toMatch(/^[EI][SN][TF][JP]$/);
+    expect(dna.completedLevels).toContain('basic');
+    expect(dna.answers['basic-q1']).toBe('A');
     const result = await pageData<any>(mp, 'result');
-    expect(result.type).toBe('ESTJ');
-    expect(result.levelText).toBe('初级');
+    expect(result.type).toBe(dna.type);
+    if (state.basicOnly) {
+      expect(dna.type).toBe('ESTJ');
+      expect(dna.typeLabel).toBe('高效组织者');
+      expect(dna.level).toBe(1);
+      expect(dna.completedLevels).toEqual(['basic']);
+      expect(result.levelText).toBe('初级');
+    } else {
+      expect(result.levelText).toBeTruthy();
+    }
     // 提交后进阶解锁
     const levels1 = await pageData<any[]>(mp, 'levels');
     expect(levels1[1].unlocked).toBe(true);
   }, T);
 
-  it('重测覆盖：直调 submitDna 提交全 B → INFP；随后恢复全 A 为 ESTJ', async () => {
-    const g = await callCloud(mp, 'getDna', {});
-    const basic = g.levels.find((l: any) => l.key === 'basic');
-    const allB: Record<string, string> = {};
-    basic.questions.forEach((q: any) => { allB[q.id] = 'B'; });
-    const res = await callCloud(mp, 'submitDna', { levelKey: 'basic', answers: allB });
-    expect(res.dna.type).toBe('INFP');
-    expect(res.dna.level).toBe(1);
+  it('重测覆盖：直调 submitDna 提交全 B → 页面展示更新类型；随后恢复全 A', async () => {
+    const dnaB = await submitBasic(mp, 'B');
+    expect(dnaB.type).toMatch(/^[EI][SN][TF][JP]$/);
+    if (state.basicOnly) expect(dnaB.type).toBe('INFP');
+    expect(dnaB.answers['basic-q1']).toBe('B');
     await navTo(mp, '/pages/dna/dna');
     await waitFor(async () => {
       const result = await pageData<any>(mp, 'result');
-      return !!(result && result.type === 'INFP');
+      return !!(result && result.type === dnaB.type);
     });
-    expect((await pageData<any>(mp, 'result')).type).toBe('INFP');
-    // 恢复 ESTJ 供后续用例与详情断言
-    const allA: Record<string, string> = {};
-    basic.questions.forEach((q: any) => { allA[q.id] = 'A'; });
-    const restored = await callCloud(mp, 'submitDna', { levelKey: 'basic', answers: allA });
-    expect(restored.dna.type).toBe('ESTJ');
+    expect((await pageData<any>(mp, 'result')).type).toBe(dnaB.type);
+    // 恢复全 A 供后续用例与详情断言（兼容重跑；basicOnly 时即 ESTJ）
+    const dnaA = await submitBasic(mp, 'A');
+    expect(dnaA.answers['basic-q1']).toBe('A');
+    if (state.basicOnly) expect(dnaA.type).toBe('ESTJ');
   }, T);
 
   it('遇见页故事话题筛选数据流：onFilterChange 透传 storyTopic 并重查', async () => {
@@ -159,14 +179,25 @@ describe('P5 匹配增强 E2E（真实云函数）', () => {
   }, T);
 
   it('本人详情：DNA 概要 + dnaDetail + consents.dna=approved + 无 match', async () => {
+    const ensured = await submitBasic(mp, 'A'); // 自足：不依赖前序用例先写好初级 DNA
     const mine = await callCloud(mp, 'getMyProfile');
     expect(mine && mine.profile && mine.profile._id).toBeTruthy();
     await navTo(mp, '/pages/profile-detail/profile-detail?id=' + mine.profile._id);
     await waitFor(async () => (await pageData<any>(mp, 'profile')) !== null);
     const d = await pageData<any>(mp);
     expect(d.self).toBe(true);
-    expect(d.profile.dna.type).toBe('ESTJ');
-    expect(d.profile.dnaDetail.answers).toHaveLength(12);
+    expect(d.profile.dna.type).toBe(ensured.type);
+    // 详情里的 dna 是概要（level/type/typeLabel），不含答案与 completedLevels
+    expect(d.profile.dna.level).toBeGreaterThanOrEqual(1);
+    if (state.basicOnly) {
+      expect(d.profile.dna.type).toBe('ESTJ');
+      expect(d.profile.dna.level).toBe(1);
+      expect(d.profile.dnaDetail.answers).toHaveLength(12);
+    } else {
+      // 更深层已完成时 dnaDetail 含各已完成层答案（12/20/28）
+      expect(d.profile.dnaDetail.answers.length).toBeGreaterThanOrEqual(12);
+      expect(d.profile.dnaDetail.answers.some((a: any) => a.questionId === 'basic-q1')).toBe(true);
+    }
     expect(d.consents.dna).toBe('approved');
     expect(d.match).toBeNull();
     expect(Array.isArray(d.dnaAxes)).toBe(true);

@@ -72,6 +72,10 @@
   font-size: 24rpx;
   padding: 6rpx 0;
 }
+.detail__dna-axis-key {
+  font-weight: 600;
+  margin-right: 16rpx;
+}
 .detail__dna-qa {
   border-top: 1rpx solid #f0f0f0;
   padding: 12rpx 0;

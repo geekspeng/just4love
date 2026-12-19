@@ -212,10 +212,11 @@ npm run test:e2e
    - 新增 2 个：`getDna`、`submitDna`；
    - 修改 4 个：`setupDb`、`listProfiles`、`getProfileDetail`、`requestConsent`。
    - 所有部署的云函数 `package.json` 均固定 `"sax": "1.4.4"`（云端 Nodejs16.13，sax ≥1.6 加载即崩）。
+   - 首次部署新函数可能返回 `FailedOperation.UpdateFunctionCode`（云端函数尚处于 `Creating` 状态）：等约 20 秒后重试即可。
 2. **初始化题库**：部署后调用一次 `setupDb`（幂等）——在 `config/dnaQuestions` 写入三级问卷题库（已存在不覆盖）。
 3. **无需新集合**：DNA 存既有 `profiles.dna`，授权复用既有 `consents`（field 扩展 `dna`）。
-4. **兼容性与上限**：遇见列表候选集上限 1000（云数据库单次 get 上限），超出需后续游标分页；
-   故事筛选在内存执行。
+4. **候选集与筛选**：遇见列表按 1000/批 `skip` 分批取全量候选（`createdAt` 缺失回退 `users.createdAt` 的查询也分批），
+   不受单次 get 上限截断；匹配度排序与故事筛选在内存执行（候选极多时单次调用成本随数据量增长）。
 
 ### 验收清单（对应设计文档 §10）
 

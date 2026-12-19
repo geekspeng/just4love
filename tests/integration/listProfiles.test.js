@@ -314,4 +314,63 @@ describe('cloudfunctions/listProfiles', () => {
     const unknownTopic = await listProfilesByOpenid('o-viewer', { storyTopic: '不存在' }, 1, 10, db);
     expect(unknownTopic.list).toHaveLength(3);
   });
+
+  test('候选超过单批 1000 时不截断：分批取全量后排序分页（最旧嘉宾仍可见）', async () => {
+    const initial = { profiles: {}, users: {} };
+    const N = 1005; // > 云数据库单次 get 上限 1000
+    for (let i = 0; i < N; i += 1) {
+      const id = 'p' + String(i).padStart(4, '0');
+      const ts = new Date(Date.UTC(2026, 0, 1) + i * 60000).toISOString();
+      initial.profiles[id] = profile(id, 'o-' + id, ts);
+    }
+    const db = createMockDb(initial);
+    const p1 = await listProfilesByOpenid('o-viewer', {}, 1, 10, db);
+    expect(p1.list.map((x) => x._id)[0]).toBe('p1004'); // 最新在前
+    expect(p1.hasMore).toBe(true);
+    const last = await listProfilesByOpenid('o-viewer', {}, 51, 20, db);
+    expect(last.list.map((x) => x._id)).toEqual(['p0004', 'p0003', 'p0002', 'p0001', 'p0000']);
+    expect(last.hasMore).toBe(false);
+  });
+
+  test('无感记录超过单批 1000 时全量排除（分批拉取，不在首批的 pass 同样生效）', async () => {
+    const initial = {
+      profiles: {
+        pA: profile('pA', 'o-a', '2026-08-01T00:00:00Z'),
+        pB: profile('pB', 'o-b', '2026-08-02T00:00:00Z'),
+        pC: profile('pC', 'o-c', '2026-08-03T00:00:00Z'),
+      },
+      users: {},
+      interactions: {},
+    };
+    for (let i = 0; i < 1001; i += 1) {
+      const key = 'i' + String(i).padStart(4, '0');
+      const targetId = i < 1000 ? 'pA' : 'pB'; // 第 1001 条（超出单批上限）才 pass pB
+      initial.interactions[key] = {
+        _id: key, fromOpenid: 'o-viewer', targetId,
+        targetOpenid: targetId === 'pA' ? 'o-a' : 'o-b', type: 'pass',
+      };
+    }
+    const db = createMockDb(initial);
+    const res = await listProfilesByOpenid('o-viewer', {}, 1, 10, db);
+    expect(res.list.map((x) => x._id)).toEqual(['pC']); // pA 与 pB 均被排除
+  });
+
+  test('createdAt 缺失回退 users.createdAt：超过单次 in 批量的旧资料也全量回填', async () => {
+    const initial = { profiles: {}, users: {} };
+    const N = 105;
+    for (let i = 0; i < N; i += 1) {
+      const id = 'p' + String(i).padStart(3, '0');
+      const openid = 'o-' + id;
+      const ts = new Date(Date.UTC(2026, 0, 1) + i * 60000).toISOString();
+      initial.profiles[id] = profile(id, openid, undefined, { createdAt: undefined });
+      initial.users['u' + id] = { _id: 'u' + id, openid, role: 'normal', createdAt: ts };
+    }
+    const db = createMockDb(initial);
+    const p1 = await listProfilesByOpenid('o-viewer', {}, 1, 20, db);
+    expect(p1.list[0]._id).toBe('p104'); // 最新回填值排最前
+    expect(p1.hasMore).toBe(true);
+    const last = await listProfilesByOpenid('o-viewer', {}, 6, 20, db);
+    expect(last.list.map((x) => x._id)).toEqual(['p004', 'p003', 'p002', 'p001', 'p000']);
+    expect(last.hasMore).toBe(false);
+  });
 });

@@ -178,7 +178,7 @@ Page({
     wx.showToast({ title: '互相心动后可申请查看联系方式', icon: 'none' });
   },
 
-  // 隐私字段申请（field: contact | asset；兼容按钮 dataset 事件与 onLike 弹窗字符串直调两种形态）
+  // 隐私字段申请（field: contact | asset | dna；兼容按钮 dataset 事件与 onLike 弹窗字符串直调两种形态）
   async onRequestConsent(e) {
     const field = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.field) || (typeof e === 'string' ? e : '');
     if (!field) return;

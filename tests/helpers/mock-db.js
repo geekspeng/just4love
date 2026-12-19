@@ -70,7 +70,8 @@ function createMockDb(initial = {}) {
       const col = store[name];
       // 链式 orderBy/skip/limit 只记录，get() 时统一执行（filter → sort → skip → limit）
       const makeChain = (query) => {
-        const ops = { orderBy: null, skip: 0, limit: Infinity };
+        // 云数据库云函数端未显式 limit 时默认单次返回上限 100；超 100 须显式 limit/skip 分批
+        const ops = { orderBy: null, skip: 0, limit: 100 };
         const chain = {
           orderBy: (field, order) => { ops.orderBy = { field, order }; return chain; },
           skip: (n) => { ops.skip = n; return chain; },

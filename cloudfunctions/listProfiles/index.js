@@ -1,6 +1,6 @@
 // listProfiles 云函数 —— 「遇见」列表：筛选 + 匹配度加权排序 + 分页 + 脱敏 CardVO
 // 入参 { filter, page, pageSize }；filter 含既有标量维度 + storyTopic/storyType。
-// 流程：DB where/orderBy/limit(1000) → 内存过滤（下架/无感/故事）→ 匹配度 → 排序 → 内存切页。
+// 流程：DB where/orderBy 按 1000/批 skip 分批取全量候选 → 内存过滤（下架/无感/故事）→ 匹配度 → 排序 → 内存切页。
 // 排序：有 matchScore 在前按 score 降序；无分在后；同分按 createdAt 降序（缺省回退 users.createdAt）→ _id 升序稳定。
 // 注意：模块顶层不得 require('wx-server-sdk')（集成测试直接 require 本文件）。
 
@@ -116,7 +116,8 @@ const DNA_LIB = {
 
 const DEFAULT_PAGE_SIZE = 10;
 const MAX_PAGE_SIZE = 20;
-const MAX_CANDIDATES = 1000; // 云数据库单次 get 上限；超出需游标分页（README P5 注明）
+const FETCH_BATCH = 1000; // 云数据库单次 get 上限：按 skip 分批取全量，避免截断与偏最新注册的偏差
+const USER_IN_BATCH = 100; // users 回退查询单批 in 大小；显式 limit 覆盖云数据库默认 100 上限
 const VERIFIED_ROLES = ['verified', 'admin'];
 // 与 miniprogram/utils/options.js 的 STORY_TYPES / STORY_TOPICS 同步（部署根隔离）
 const STORY_TYPES = {
@@ -193,22 +194,38 @@ function matchStoryFilter(p, f) {
   return true;
 }
 
+// 分批拉取全量（云数据库单次 get ≤1000）：makeQuery(offset, limit) 每次返回新的链式查询；
+// 按 _id 去重兜底翻页期间并发写入导致的重复行。
+async function fetchAllByPage(makeQuery) {
+  const byId = new Map();
+  let offset = 0;
+  for (;;) {
+    const batch = await makeQuery(offset, FETCH_BATCH).get();
+    const rows = (batch && batch.data) || [];
+    for (const r of rows) byId.set(r._id, r);
+    if (rows.length < FETCH_BATCH) break;
+    offset += rows.length;
+  }
+  return Array.from(byId.values());
+}
+
 async function listProfilesByOpenid(openid, filter, page, pageSize, db) {
   const p = Math.max(1, Math.floor(Number(page) || 1));
   const size = Math.min(MAX_PAGE_SIZE, Math.max(1, Math.floor(Number(pageSize) || DEFAULT_PAGE_SIZE)));
   const f = filter || {};
 
-  const passed = await db.collection('interactions')
-    .where({ fromOpenid: openid, type: 'pass' }).limit(1000).get();
-  const passedIds = new Set(passed.data.map((d) => d.targetId));
+  const passedRows = await fetchAllByPage((offset, limit) => db.collection('interactions')
+    .where({ fromOpenid: openid, type: 'pass' })
+    .orderBy('_id', 'asc')
+    .skip(offset).limit(limit));
+  const passedIds = new Set(passedRows.map((d) => d.targetId));
 
-  const got = await db.collection('profiles')
+  const allCandidates = await fetchAllByPage((offset, limit) => db.collection('profiles')
     .where(buildWhere(db, f, openid))
     .orderBy('createdAt', 'desc')
-    .limit(MAX_CANDIDATES)
-    .get();
+    .skip(offset).limit(limit));
 
-  const candidates = got.data.filter(
+  const candidates = allCandidates.filter(
     (r) => r.listed !== false && !passedIds.has(r._id) && matchStoryFilter(r, f)
   );
 
@@ -218,11 +235,17 @@ async function listProfilesByOpenid(openid, filter, page, pageSize, db) {
     viewer = mine.data[0] || null;
   }
 
-  // createdAt 缺失回退 users.createdAt（P3 遗留）
-  const missing = candidates.filter((r) => !r.createdAt).map((r) => r.openid);
+  // createdAt 缺失回退 users.createdAt（P3 遗留）；openid 去重后分批 in 查询并显式 limit
+  const missing = Array.from(new Set(
+    candidates.filter((r) => !r.createdAt && r.openid).map((r) => r.openid)
+  ));
   const fallback = {};
-  if (missing.length > 0) {
-    const us = await db.collection('users').where({ openid: db.command.in(missing) }).get();
+  for (let i = 0; i < missing.length; i += USER_IN_BATCH) {
+    const chunk = missing.slice(i, i + USER_IN_BATCH);
+    const us = await db.collection('users')
+      .where({ openid: db.command.in(chunk) })
+      .limit(chunk.length)
+      .get();
     for (const u of us.data) fallback[u.openid] = u.createdAt || '';
   }
   const effectiveCreatedAt = (r) => r.createdAt || fallback[r.openid] || '';

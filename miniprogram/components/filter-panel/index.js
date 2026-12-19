@@ -1,5 +1,5 @@
 // components/filter-panel/index.js —— 遇见列表筛选面板（纯 UI，状态自持）
-// TDesign 化（2026-08-19）：多选 t-check-tag、已选城市 t-tag closable、区间与省市走共享
+// TDesign 化（2026-08-19）：多选 t-check-tag、已选城市 t-tag closable、区间/故事话题与类型/省市走共享
 // t-picker 弹层（复刻 profile-edit 的 pickerVisible + 动态 options 模式）。
 // 选中态在 JS 侧预计算 chipGroups（WXML 表达式不支持方法调用）；
 // 「应用」时 triggerEvent('change', { filter })，重置时 emit { filter: {} }。
@@ -43,7 +43,7 @@ Component({
     selEducations: [], selEmotionalStatuses: [], selJobs: [], selCities: [],
     selStoryTopic: '', selStoryType: '',
     chipGroups: [],
-    // 共享单列 t-picker（区间四路，RANGE_DEFS 驱动）
+    // 共享单列 t-picker（区间四路 + 故事话题/类型，RANGE_DEFS/PICKER_DEFS 驱动）
     pickerVisible: false, pickerField: '', pickerTitle: '', pickerOptions: [], pickerValue: [],
     // 省市双列联动 t-picker
     regionVisible: false, regionCities: [], regionValue: [],
