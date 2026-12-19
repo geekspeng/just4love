@@ -44,6 +44,14 @@ const STORY_TOPICS = [
   '未来五年规划', '我的爱情观', '难忘的友情', '家乡的味道',
 ];
 
+// 故事类型（12 个话题恰好各归一类；与 cloudfunctions/listProfiles 的 STORY_TYPES 同步）
+const STORY_TYPES = {
+  '生活日常': ['我的周末', '我的工作日常', '家乡的味道'],
+  '兴趣爱好': ['我的爱好', '一次难忘的旅行', '理想的约会'],
+  '情感心声': ['我为什么单身', '我的爱情观', '难忘的友情'],
+  '成长家庭': ['家庭对我的影响', '我最自豪的事', '未来五年规划'],
+};
+
 // 举报类型（与 cloudfunctions/report/index.js 的 REPORT_TYPES 字面量保持同步）
 const REPORT_TYPES = ['虚假资料', '诈骗行为', '骚扰', '色情低俗', '其他'];
 
@@ -57,5 +65,5 @@ const LIMITS = {
 module.exports = {
   LOVE_GOALS, EMOTIONAL_STATUS, FAMILY_BACKGROUND, HABITS, EDUCATIONS, JOBS,
   HOUSE, CAR, INCOME,
-  ALBUM_CATEGORIES, TAG_POOLS, STORY_TOPICS, LIMITS, REPORT_TYPES,
+  ALBUM_CATEGORIES, TAG_POOLS, STORY_TOPICS, STORY_TYPES, LIMITS, REPORT_TYPES,
 };

@@ -167,3 +167,29 @@ describe('components/profile-card 相册与故事', () => {
     expect(audio.destroy).toHaveBeenCalled();
   });
 });
+
+describe('components/profile-card 恋爱 DNA 与匹配度', () => {
+  test('有 dna 概要时渲染类型、昵称、层级；有 matchScore 时渲染匹配度', () => {
+    const comp = render({
+      profile: Object.assign({}, FULL, {
+        dna: { level: 1, type: 'ENFP', typeLabel: '热情灵感家' },
+        matchScore: 88,
+      }),
+    });
+    const html = comp.dom.innerHTML;
+    expect(html).toContain('恋爱 DNA');
+    expect(html).toContain('ENFP');
+    expect(html).toContain('热情灵感家');
+    expect(html).toContain('已完成初级');
+    expect(html).toContain('匹配度 88%');
+    comp.detach();
+  });
+
+  test('无 dna/无匹配度时不渲染对应区块与徽标', () => {
+    const comp = render({ profile: FULL });
+    const html = comp.dom.innerHTML;
+    expect(html).not.toContain('恋爱 DNA');
+    expect(html).not.toContain('匹配度');
+    comp.detach();
+  });
+});

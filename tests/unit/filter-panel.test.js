@@ -142,4 +142,43 @@ describe('components/filter-panel', () => {
     expect(spy).toHaveBeenCalledWith('change', { filter: { ageMin: 20, ageMax: 40, heightMin: 160, heightMax: 200 } });
     comp.detach();
   });
+
+  test('故事话题/类型 picker：选择写回、应用输出、重置清空', () => {
+    const comp = render();
+    const spy = jest.fn();
+    comp.instance.triggerEvent = spy;
+
+    comp.instance.onTapRange({ currentTarget: { dataset: { field: 'storyTopic' } } });
+    expect(comp.data.pickerVisible).toBe(true);
+    expect(comp.data.pickerTitle).toBe('故事话题');
+    expect(comp.data.pickerOptions[0]).toEqual({ label: '不限', value: '' });
+    expect(comp.data.pickerOptions).toHaveLength(13); // 不限 + 12 话题
+    comp.instance.onRangeConfirm({ detail: { value: ['我的周末'] } });
+    expect(comp.data.selStoryTopic).toBe('我的周末');
+
+    comp.instance.onTapRange({ currentTarget: { dataset: { field: 'storyType' } } });
+    expect(comp.data.pickerOptions).toHaveLength(5); // 不限 + 4 类型
+    comp.instance.onRangeConfirm({ detail: { value: ['兴趣爱好'] } });
+    expect(comp.data.selStoryType).toBe('兴趣爱好');
+
+    comp.instance.onApply();
+    expect(spy).toHaveBeenCalledWith('change', {
+      filter: { storyTopic: '我的周末', storyType: '兴趣爱好' },
+    });
+
+    // 不选（回显空/不限）不输出字段
+    const comp2 = render();
+    const spy2 = jest.fn();
+    comp2.instance.triggerEvent = spy2;
+    comp2.instance.onApply();
+    expect(spy2).toHaveBeenCalledWith('change', { filter: {} });
+
+    // 重置清空
+    comp.instance.onReset();
+    expect(comp.data.selStoryTopic).toBe('');
+    expect(comp.data.selStoryType).toBe('');
+    expect(spy).toHaveBeenLastCalledWith('change', { filter: {} });
+    comp.detach();
+    comp2.detach();
+  });
 });

@@ -3,7 +3,7 @@
 // t-picker 弹层（复刻 profile-edit 的 pickerVisible + 动态 options 模式）。
 // 选中态在 JS 侧预计算 chipGroups（WXML 表达式不支持方法调用）；
 // 「应用」时 triggerEvent('change', { filter })，重置时 emit { filter: {} }。
-const { EDUCATIONS, EMOTIONAL_STATUS, JOBS } = require('../../utils/options.js');
+const { EDUCATIONS, EMOTIONAL_STATUS, JOBS, STORY_TOPICS, STORY_TYPES } = require('../../utils/options.js');
 const { PROVINCES, CITY_MAP } = require('../../utils/region-data.js');
 
 const UNLIMITED = '不限';
@@ -17,6 +17,16 @@ const RANGE_DEFS = {
   heightMin: { title: '身高下限', options: HEIGHT_OPTIONS, key: 'selHeightMin' },
   heightMax: { title: '身高上限', options: HEIGHT_OPTIONS, key: 'selHeightMax' },
 };
+// 故事筛选选项（首项「不限」value='' 可清空）
+const STORY_TOPIC_OPTIONS = [{ label: UNLIMITED, value: '' }]
+  .concat(STORY_TOPICS.map((t) => ({ label: t, value: t })));
+const STORY_TYPE_OPTIONS = [{ label: UNLIMITED, value: '' }]
+  .concat(Object.keys(STORY_TYPES).map((t) => ({ label: t, value: t })));
+// 合并进共享单列 t-picker 配置（onTapRange 按 field 取定义）
+const PICKER_DEFS = Object.assign({}, RANGE_DEFS, {
+  storyTopic: { title: '故事话题', options: STORY_TOPIC_OPTIONS, key: 'selStoryTopic' },
+  storyType: { title: '故事类型', options: STORY_TYPE_OPTIONS, key: 'selStoryType' },
+});
 // 多选组定义：data 键 → 选项池（顺序即渲染顺序）
 const GROUP_DEFS = [
   { key: 'selEducations', title: '学历', pool: EDUCATIONS },
@@ -31,6 +41,7 @@ Component({
     selAgeMin: UNLIMITED, selAgeMax: UNLIMITED,
     selHeightMin: UNLIMITED, selHeightMax: UNLIMITED,
     selEducations: [], selEmotionalStatuses: [], selJobs: [], selCities: [],
+    selStoryTopic: '', selStoryType: '',
     chipGroups: [],
     // 共享单列 t-picker（区间四路，RANGE_DEFS 驱动）
     pickerVisible: false, pickerField: '', pickerTitle: '', pickerOptions: [], pickerValue: [],
@@ -70,22 +81,23 @@ Component({
       this.refreshChips();
     },
 
-    // 区间触发行 → 打开共享 t-picker（当前值回显，未选过则空）
+    // 区间/故事触发行 → 打开共享 t-picker（当前值回显，未选过则空）
     onTapRange(e) {
       const { field } = e.currentTarget.dataset;
-      const def = RANGE_DEFS[field];
+      const def = PICKER_DEFS[field];
       if (!def) return;
       const cur = this.data[def.key];
+      const hasCur = cur !== UNLIMITED && cur !== '' && cur !== null && cur !== undefined;
       this.setData({
         pickerVisible: true, pickerField: field, pickerTitle: def.title,
         pickerOptions: def.options,
-        pickerValue: cur === UNLIMITED ? [] : [cur],
+        pickerValue: hasCur ? [cur] : [],
       });
     },
     onRangeConfirm(e) {
       const value = (e.detail && e.detail.value) || [];
       if (value.length > 0 && this.data.pickerField) {
-        this.setData({ [RANGE_DEFS[this.data.pickerField].key]: value[0] });
+        this.setData({ [PICKER_DEFS[this.data.pickerField].key]: value[0] });
       }
       this.setData({ pickerVisible: false });
     },
@@ -157,6 +169,8 @@ Component({
       if (this.data.selEmotionalStatuses.length) f.emotionalStatuses = this.data.selEmotionalStatuses;
       if (this.data.selJobs.length) f.jobs = this.data.selJobs;
       if (this.data.selCities.length) f.cities = this.data.selCities;
+      if (this.data.selStoryTopic) f.storyTopic = this.data.selStoryTopic;
+      if (this.data.selStoryType) f.storyType = this.data.selStoryType;
       return f;
     },
 
@@ -169,6 +183,7 @@ Component({
         selAgeMin: UNLIMITED, selAgeMax: UNLIMITED,
         selHeightMin: UNLIMITED, selHeightMax: UNLIMITED,
         selEducations: [], selEmotionalStatuses: [], selJobs: [], selCities: [],
+        selStoryTopic: '', selStoryType: '',
         pickerVisible: false, regionVisible: false,
       });
       this.refreshChips();

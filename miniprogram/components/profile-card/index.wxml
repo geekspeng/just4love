@@ -4,6 +4,7 @@
     <image class="pc__avatar" src="{{profile.basic.avatarFileID}}" mode="aspectFill" />
     <view class="pc__head-main">
       <view class="pc__no text-secondary">{{profile.basic.guestNo || ''}} {{verified ? '· 已实名' : '· 未实名'}}</view>
+      <text wx:if="{{matchScore !== null}}" class="pc__match">匹配度 {{matchScore}}%</text>
       <view wx:if="{{profile.basic.signature}}" class="pc__signature">{{profile.basic.signature}}</view>
       <view
         wx:if="{{storyList.length}}"
@@ -30,6 +31,15 @@
   <view class="pc__section" wx:if="{{profile.about.aboutYou}}">
     <view class="pc__section-title">希望你</view>
     <view class="pc__section-body">{{profile.about.aboutYou}}</view>
+  </view>
+
+  <view class="pc__section" wx:if="{{dnaView}}">
+    <view class="pc__section-title">恋爱 DNA</view>
+    <view class="pc__dna">
+      <text class="pc__dna-type">{{dnaView.type}}</text>
+      <text class="pc__dna-label">{{dnaView.typeLabel}}</text>
+      <text wx:if="{{dnaView.levelText}}" class="pc__dna-level text-secondary">已完成{{dnaView.levelText}}</text>
+    </view>
   </view>
 
   <view class="pc__section" wx:if="{{tagGroups.length}}">

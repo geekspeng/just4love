@@ -140,3 +140,30 @@
   font-size: 24rpx;
   color: var(--color-primary);
 }
+.pc__match {
+  display: inline-block;
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+  border-radius: 20rpx;
+  padding: 2rpx 14rpx;
+}
+.pc__dna {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.pc__dna-type {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: var(--color-primary);
+  margin-right: 12rpx;
+}
+.pc__dna-label {
+  font-size: 26rpx;
+  margin-right: 12rpx;
+}
+.pc__dna-level {
+  font-size: 24rpx;
+}

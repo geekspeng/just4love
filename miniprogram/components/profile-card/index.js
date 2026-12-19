@@ -4,6 +4,7 @@ const { formatAge } = require('../../utils/format.js');
 const TAG_TITLES = {
   hobby: '爱好', personality: '性格', food: '喜欢的食物', media: '喜欢的影视',
 };
+const DNA_LEVEL_TEXT = { 1: '初级', 2: '进阶', 3: '深层' };
 
 // profile → 展示视图（纯函数，便于维护）
 function buildDisplay(p) {
@@ -37,12 +38,19 @@ function buildDisplay(p) {
     .filter((k) => (tags[k] || []).length > 0)
     .map((k) => ({ title: TAG_TITLES[k], items: tags[k] }));
 
+  const dna = p.dna && p.dna.type
+    ? { levelText: DNA_LEVEL_TEXT[p.dna.level] || '', type: p.dna.type, typeLabel: p.dna.typeLabel || '' }
+    : null;
+  const matchScore = typeof p.matchScore === 'number' ? p.matchScore : null;
+
   return {
     infoRows: rows,
     tagGroups,
     familyText: (about.familyBackground || []).join('、'),
     albumList: p.album || [],
     storyList: p.stories || [],
+    dnaView: dna,
+    matchScore,
   };
 }
 
@@ -58,6 +66,8 @@ Component({
     familyText: '',
     albumList: [],
     storyList: [],
+    dnaView: null,
+    matchScore: null,
     playingIndex: -1,
   },
   observers: {

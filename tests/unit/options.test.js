@@ -54,4 +54,14 @@ describe('utils/options', () => {
   test('REPORT_TYPES 举报选项池（与云函数 report 字面量同步）', () => {
     expect(o.REPORT_TYPES).toEqual(['虚假资料', '诈骗行为', '骚扰', '色情低俗', '其他']);
   });
+
+  test('STORY_TYPES 覆盖全部 12 个 STORY_TOPICS 且不重不漏（4 类×3）', () => {
+    const keys = Object.keys(o.STORY_TYPES);
+    expect(keys).toHaveLength(4);
+    const all = keys.reduce((acc, k) => acc.concat(o.STORY_TYPES[k]), []);
+    expect(all).toHaveLength(12);
+    expect(new Set(all).size).toBe(12);
+    expect(all.slice().sort()).toEqual(o.STORY_TOPICS.slice().sort());
+    keys.forEach((k) => expect(o.STORY_TYPES[k]).toHaveLength(3));
+  });
 });

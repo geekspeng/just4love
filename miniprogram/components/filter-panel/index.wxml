@@ -61,6 +61,21 @@
       </view>
     </view>
 
+    <!-- 故事匹配：话题 / 类型单选（复用共享单列 t-picker） -->
+    <view class="fp__group">
+      <text class="fp__label">故事话题</text>
+      <view class="fp__range">
+        <view class="fp__picker" bindtap="onTapRange" data-field="storyTopic">{{selStoryTopic || '不限'}}</view>
+      </view>
+    </view>
+
+    <view class="fp__group">
+      <text class="fp__label">故事类型</text>
+      <view class="fp__range">
+        <view class="fp__picker" bindtap="onTapRange" data-field="storyType">{{selStoryType || '不限'}}</view>
+      </view>
+    </view>
+
     <view class="fp__actions">
       <t-button class="fp__btn" block bind:tap="onReset">重置</t-button>
       <t-button class="fp__btn" theme="primary" block bind:tap="onApply">应用筛选</t-button>
