@@ -133,4 +133,11 @@ describe('cloudfunctions/updateProfile', () => {
     expect(second.profile.createdAt).toBe(first.profile.createdAt);
     expect(second.profile.updatedAt >= first.profile.updatedAt).toBe(true);
   });
+
+  test('patch 不允许写入 dna（只能经 submitDna）', async () => {
+    const db = createMockDb();
+    await loginWithOpenid('openid-a', db);
+    const res = await updateProfileByOpenid('openid-a', { dna: { type: 'ENFP' } }, db);
+    expect(res.error).toBe('invalid patch key: dna');
+  });
 });

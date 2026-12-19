@@ -1,6 +1,10 @@
 // tests/unit/dna.test.js —— 恋爱 DNA 纯逻辑（计分/16 型/兼容表/标签与匹配度）
 const { dnaLib } = require('../../cloudfunctions/submitDna/index.js');
+const listLib = require('../../cloudfunctions/listProfiles/index.js').dnaLib;
+const detailLib = require('../../cloudfunctions/getProfileDetail/index.js').dnaLib;
 const { DNA_BANK } = require('../../cloudfunctions/setupDb/index.js');
+const fs = require('fs');
+const path = require('path');
 
 // 按题库给某级全选同一选项（A 或 B）
 function answersFor(levelKey, value) {
@@ -102,5 +106,37 @@ describe('dnaLib 计分与类型', () => {
     expect(dnaLib.toSummary({ level: 1 })).toBeNull();
     expect(dnaLib.toSummary({ level: 1, type: 'ESTJ', typeLabel: '高效组织者', answers: { x: 'A' } }))
       .toEqual({ level: 1, type: 'ESTJ', typeLabel: '高效组织者' });
+  });
+});
+
+function dnaBlock(file) {
+  const src = fs.readFileSync(path.resolve(__dirname, '../../cloudfunctions/' + file + '/index.js'), 'utf8');
+  const start = src.indexOf('// === 恋爱 DNA 纯逻辑');
+  const end = src.indexOf('// === 恋爱 DNA 纯逻辑结束 ===');
+  return src.slice(start, end);
+}
+
+describe('dnaLib 三处副本一致性', () => {
+  test('三份 index.js 的纯逻辑块逐字节一致', () => {
+    const block = dnaBlock('submitDna');
+    expect(block.length).toBeGreaterThan(500);
+    expect(dnaBlock('listProfiles')).toBe(block);
+    expect(dnaBlock('getProfileDetail')).toBe(block);
+  });
+
+  test('submitDna / listProfiles / getProfileDetail 的兼容表、类型表与匹配函数行为一致', () => {
+    const libs = [dnaLib, listLib, detailLib];
+    expect(listLib).toBeDefined();
+    expect(detailLib).toBeDefined();
+    for (const lib of libs) {
+      expect(lib.TYPES).toEqual(dnaLib.TYPES);
+      expect(lib.TYPE_LABELS).toEqual(dnaLib.TYPE_LABELS);
+      expect(lib.compatTable()).toEqual(dnaLib.compatTable());
+      expect(lib.tagScore({ hobby: ['旅行'] }, { hobby: ['旅行', '美食'] })).toBe(50);
+      expect(lib.computeMatch(
+        { tags: { hobby: ['旅行'] }, dna: { type: 'ENFP' } },
+        { tags: { hobby: ['旅行', '美食'] }, dna: { type: 'ESTJ' } }
+      )).toEqual({ score: 62, tagScore: 50, compatScore: 74, myType: 'ENFP', theirType: 'ESTJ' });
+    }
   });
 });

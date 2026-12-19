@@ -4,6 +4,116 @@
 // 管理员与本人直看隐私明文且不写日志；其余角色隐私整段剔除（P3 授权流激活）。
 // 注意：模块顶层不得 require('wx-server-sdk')（集成测试直接 require 本文件）。
 
+// === 恋爱 DNA 纯逻辑（submitDna / listProfiles / getProfileDetail 三处同步副本）===
+// 云函数部署只打包 index.js，故内联；改一处必须三处逐字节同步（tests/unit/dna.test.js 校验）。
+const DNA_TYPES = [
+  'ISTJ', 'ISFJ', 'INFJ', 'INTJ', 'ISTP', 'ISFP', 'INFP', 'INTP',
+  'ESTP', 'ESFP', 'ENFP', 'ENTP', 'ESTJ', 'ESFJ', 'ENFJ', 'ENTJ',
+];
+const DNA_TYPE_LABELS = {
+  ISTJ: '务实守护者', ISFJ: '温暖照料者', INFJ: '深度理想家', INTJ: '冷静策略家',
+  ISTP: '灵活实干家', ISFP: '温柔体验家', INFP: '浪漫理想者', INTP: '好奇思考者',
+  ESTP: '行动冒险家', ESFP: '快乐气氛家', ENFP: '热情灵感家', ENTP: '机敏辩思者',
+  ESTJ: '高效组织者', ESFJ: '热心协调者', ENFJ: '鼓舞引路人', ENTJ: '果断领航者',
+};
+const DNA_BASE_BY_DISTANCE = { 0: 88, 1: 78, 2: 70, 3: 74, 4: 82 };
+const DNA_OVERRIDES = {
+  'ENFP-INFJ': 96, 'ENFP-INTJ': 95, 'ENFJ-INFP': 96, 'ENTP-INTJ': 90,
+  'ENTJ-INTP': 90, 'ESFP-ISTJ': 92, 'ESFP-ISFJ': 92, 'ESFJ-ISFP': 92,
+  'ESTJ-ISFP': 90, 'ENTJ-INFP': 88, 'ENFJ-INTP': 86, 'ENTP-INFJ': 88,
+  'ENFP-ISTJ': 84, 'ESFJ-ISTP': 86, 'ENFJ-ISFP': 88,
+};
+const DNA_AXES = [
+  { key: 'EI', poles: ['E', 'I'] }, { key: 'SN', poles: ['S', 'N'] },
+  { key: 'TF', poles: ['T', 'F'] }, { key: 'JP', poles: ['J', 'P'] },
+];
+
+function dnaCompat(a, b) {
+  if (DNA_TYPES.indexOf(a) < 0 || DNA_TYPES.indexOf(b) < 0) return null;
+  const pair = a < b ? a + '-' + b : b + '-' + a;
+  if (DNA_OVERRIDES[pair] !== undefined) return DNA_OVERRIDES[pair];
+  let d = 0;
+  for (let i = 0; i < 4; i += 1) if (a[i] !== b[i]) d += 1;
+  return DNA_BASE_BY_DISTANCE[d];
+}
+function dnaCompatTable() {
+  return DNA_TYPES.map((a) => DNA_TYPES.map((b) => dnaCompat(a, b)));
+}
+function dnaFlattenTags(tags) {
+  const set = new Set();
+  if (tags && typeof tags === 'object') {
+    for (const key of Object.keys(tags)) {
+      const arr = tags[key];
+      if (Array.isArray(arr)) for (const t of arr) if (typeof t === 'string' && t) set.add(t);
+    }
+  }
+  return set;
+}
+function dnaTagScore(tagsA, tagsB) {
+  const a = dnaFlattenTags(tagsA);
+  const b = dnaFlattenTags(tagsB);
+  if (a.size === 0 && b.size === 0) return null;
+  let common = 0;
+  for (const t of a) if (b.has(t)) common += 1;
+  return Math.round((common / (a.size + b.size - common)) * 100);
+}
+function dnaCombineScores(tag, compatScore) {
+  const hasT = typeof tag === 'number';
+  const hasC = typeof compatScore === 'number';
+  if (!hasT && !hasC) return null;
+  if (hasT && hasC) return Math.round((tag + compatScore) / 2);
+  return hasT ? tag : compatScore;
+}
+function dnaComputeMatch(myProfile, targetProfile) {
+  const my = myProfile || {};
+  const other = targetProfile || {};
+  const tag = dnaTagScore(my.tags, other.tags);
+  const myType = (my.dna && my.dna.type) || null;
+  const theirType = (other.dna && other.dna.type) || null;
+  const compatScore = (myType && theirType) ? dnaCompat(myType, theirType) : null;
+  const score = dnaCombineScores(tag, compatScore);
+  if (score === null) return null;
+  return { score, tagScore: tag, compatScore, myType, theirType };
+}
+function dnaEmptyAxes() {
+  return { EI: { E: 0, I: 0 }, SN: { S: 0, N: 0 }, TF: { T: 0, F: 0 }, JP: { J: 0, P: 0 } };
+}
+function dnaComputeAxes(levels, completedLevels, answers) {
+  const axes = dnaEmptyAxes();
+  const done = new Set(completedLevels || []);
+  for (const level of levels || []) {
+    if (!done.has(level.key)) continue;
+    for (const q of level.questions || []) {
+      const val = answers && answers[q.id];
+      const opt = (q.options || []).find((o) => o.value === val);
+      if (opt && axes[opt.axis] && axes[opt.axis][opt.pole] !== undefined) {
+        axes[opt.axis][opt.pole] += 1;
+      }
+    }
+  }
+  return axes;
+}
+function dnaDeriveType(axes) {
+  const a = axes || dnaEmptyAxes();
+  let type = '';
+  for (const { key, poles } of DNA_AXES) {
+    const c = a[key] || {};
+    type += (c[poles[0]] || 0) >= (c[poles[1]] || 0) ? poles[0] : poles[1];
+  }
+  return type;
+}
+function dnaToSummary(dna) {
+  if (!dna || !dna.type) return null;
+  return { level: dna.level, type: dna.type, typeLabel: dna.typeLabel };
+}
+const DNA_LIB = {
+  TYPES: DNA_TYPES, TYPE_LABELS: DNA_TYPE_LABELS, compat: dnaCompat, compatTable: dnaCompatTable,
+  flattenTags: dnaFlattenTags, tagScore: dnaTagScore, combineScores: dnaCombineScores,
+  computeMatch: dnaComputeMatch, computeAxes: dnaComputeAxes, deriveType: dnaDeriveType,
+  toSummary: dnaToSummary,
+};
+// === 恋爱 DNA 纯逻辑结束 ===
+
 const DEFAULT_QUOTAS = { normal: 5, verified: 15 }; // config/quotas 可覆盖（P4 前在控制台改）
 const VERIFIED_ROLES = ['verified', 'admin'];
 
@@ -58,6 +168,7 @@ function toCardVO(p, role) {
     stories: p.stories || [],
     tags: p.tags || {},
     verified: VERIFIED_ROLES.indexOf(role) >= 0,
+    dna: dnaToSummary(p.dna),
   };
 }
 function toFullVO(p, role) {
@@ -66,12 +177,14 @@ function toFullVO(p, role) {
   return vo;
 }
 
-// 非 self/admin 视角：按 consents 状态组装 consents 响应与解锁的隐私子段
+// 非 self/admin 视角：按 consents 状态组装 consents 响应（含 dna）与解锁的隐私子段
 async function buildConsentView(db, openid, target) {
   const arr = await db.collection('consents')
     .where({ requesterOpenid: openid, ownerOpenid: target.openid }).get();
-  const status = { contact: 'none', asset: 'none' };
-  for (const c of arr.data) status[c.field] = c.status;
+  const status = { contact: 'none', asset: 'none', dna: 'none' };
+  for (const c of arr.data) {
+    if (Object.prototype.hasOwnProperty.call(status, c.field)) status[c.field] = c.status;
+  }
   const privacy = {};
   const src = target.privacy || {};
   if (status.contact === 'approved') privacy.contact = src.contact || {};
@@ -79,8 +192,43 @@ async function buildConsentView(db, openid, target) {
   return { status, privacy: (privacy.contact || privacy.asset) ? privacy : undefined };
 }
 
-function withConsentPrivacy(vo, cv) {
+async function loadDnaBank(db) {
+  try {
+    const b = (await db.collection('config').doc('dnaQuestions').get()).data;
+    return (b && Array.isArray(b.levels)) ? b : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function buildDnaDetail(dna, bank) {
+  if (!dna || !dna.answers) return null;
+  const levels = (bank && Array.isArray(bank.levels)) ? bank.levels : [];
+  const done = new Set(Array.isArray(dna.completedLevels) ? dna.completedLevels : []);
+  const answers = [];
+  for (const lv of levels) {
+    if (!done.has(lv.key)) continue;
+    for (const q of lv.questions || []) {
+      const val = dna.answers[q.id];
+      if (val === undefined) continue;
+      const opt = (q.options || []).find((o) => o.value === val);
+      answers.push({ questionId: q.id, question: q.text, answerLabel: opt ? opt.label : val });
+    }
+  }
+  return { axes: dna.axes || {}, answers };
+}
+
+// 组装返回 VO：已授权隐私子段 + （dna 授权/本人/管理员）dnaDetail
+async function withConsentExtras(vo, cv, target, db) {
   if (cv.privacy) vo.privacy = cv.privacy;
+  if (cv.status.dna === 'approved' && target.dna) {
+    vo.dnaDetail = buildDnaDetail(target.dna, await loadDnaBank(db));
+  }
+  return vo;
+}
+
+async function withOwnDnaDetail(vo, target, db) {
+  if (target.dna) vo.dnaDetail = buildDnaDetail(target.dna, await loadDnaBank(db));
   return vo;
 }
 
@@ -124,13 +272,26 @@ async function getProfileDetailByOpenid(openid, profileId, db) {
   const targetRole = tArr.data.length > 0 ? tArr.data[0].role : 'normal';
   const isVerified = VERIFIED_ROLES.indexOf(targetRole) >= 0;
 
+  // 查看者自己的资料（match 与通知快照复用）
+  const myProfileArr = await db.collection('profiles').where({ openid }).get();
+  const myProfile = myProfileArr.data[0] || null;
+
   // 本人：隐私明文、不占配额、不写日志
   if (target.openid === me.openid) {
-    return { profile: toFullVO(target, targetRole), verified: isVerified, self: true, quota: null, consents: { contact: 'approved', asset: 'approved' } };
+    const vo = await withOwnDnaDetail(toFullVO(target, targetRole), target, db);
+    return {
+      profile: vo, verified: isVerified, self: true, quota: null,
+      consents: { contact: 'approved', asset: 'approved', dna: 'approved' }, match: null,
+    };
   }
   // 管理员：不限、隐私明文、不写日志（避免污染 P3「谁看过我」）
   if (me.role === 'admin') {
-    return { profile: toFullVO(target, targetRole), verified: isVerified, self: false, quota: { used: 0, limit: -1 }, consents: { contact: 'approved', asset: 'approved' } };
+    const vo = await withOwnDnaDetail(toFullVO(target, targetRole), target, db);
+    return {
+      profile: vo, verified: isVerified, self: false, quota: { used: 0, limit: -1 },
+      consents: { contact: 'approved', asset: 'approved', dna: 'approved' },
+      match: dnaComputeMatch(myProfile || {}, target),
+    };
   }
 
   const quotas = await loadQuotas(db);
@@ -141,9 +302,11 @@ async function getProfileDetailByOpenid(openid, profileId, db) {
   const seen = new Set(logs.data.map((l) => l.targetId));
 
   const cv = await buildConsentView(db, openid, target);
+  const match = dnaComputeMatch(myProfile || {}, target);
 
   if (seen.has(profileId)) {
-    return { profile: withConsentPrivacy(toCardVO(target, targetRole), cv), verified: isVerified, self: false, quota: { used: seen.size, limit }, consents: cv.status };
+    const vo = await withConsentExtras(toCardVO(target, targetRole), cv, target, db);
+    return { profile: vo, verified: isVerified, self: false, quota: { used: seen.size, limit }, consents: cv.status, match };
   }
   const acquired = await acquireQuota(db, openid, dateKey, limit);
   if (!acquired.ok) {
@@ -157,14 +320,17 @@ async function getProfileDetailByOpenid(openid, profileId, db) {
     },
   });
   // 「被查看」通知（首次查看当天才走到这里；快照冗余 nickname/guestNo 免 join）
-  const myProfileArr = await db.collection('profiles').where({ openid }).get();
-  const myBasic = (myProfileArr.data[0] && myProfileArr.data[0].basic) || {};
+  const myBasic = (myProfile && myProfile.basic) || {};
   await notify(db, target.openid, 'view', {
     nickname: myBasic.nickname || '',
     guestNo: myBasic.guestNo || me.guestNo || '',
-    profileId: myProfileArr.data[0] ? myProfileArr.data[0]._id : null,
+    profileId: myProfile ? myProfile._id : null,
   });
-  return { profile: withConsentPrivacy(toCardVO(target, targetRole), cv), verified: isVerified, self: false, quota: { used: acquired.used, limit }, consents: cv.status };
+  const vo = await withConsentExtras(toCardVO(target, targetRole), cv, target, db);
+  return {
+    profile: vo, verified: isVerified, self: false, quota: { used: acquired.used, limit },
+    consents: cv.status, match,
+  };
 }
 
 exports.main = async (event) => {
@@ -180,3 +346,4 @@ exports.main = async (event) => {
 };
 exports.getProfileDetailByOpenid = getProfileDetailByOpenid;
 exports.toDateKey = toDateKey;
+exports.dnaLib = DNA_LIB;

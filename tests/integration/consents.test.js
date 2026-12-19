@@ -59,6 +59,16 @@ describe('cloudfunctions/requestConsent', () => {
     const docs = await db.collection('consents').where({ requesterOpenid: 'o-a' }).get();
     expect(docs.data).toHaveLength(1); // 复用同文档
   });
+
+  test('field=dna 可申请：落 consents 并通知 owner（payload.field=dna）', async () => {
+    const db = seed();
+    const res = await requestConsentByOpenid('o-a', 'pB', 'dna', db);
+    expect(res).toEqual({ status: 'pending' });
+    const docs = await db.collection('consents').where({ requesterOpenid: 'o-a', ownerOpenid: 'o-b', field: 'dna' }).get();
+    expect(docs.data).toHaveLength(1);
+    const notes = await db.collection('notifications').where({ toOpenid: 'o-b' }).get();
+    expect(notes.data[0].payload.field).toBe('dna');
+  });
 });
 
 describe('cloudfunctions/respondConsent', () => {

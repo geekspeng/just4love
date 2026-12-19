@@ -1,10 +1,10 @@
-// requestConsent 云函数 —— 申请查看隐私字段（contact/asset）
+// requestConsent 云函数 —— 申请查看隐私字段（contact/asset/dna）
 // 入参 { ownerProfileId, field }；返回 { status, unchanged? } 或 { error }。
 // 幂等：pending/approved 重复申请原样返回；rejected/revoked 重新申请（复用同文档）。
 // 每次有效申请（新建或重新申请）通知 owner（consent_request）。
 // 注意：模块顶层不得 require('wx-server-sdk')（集成测试直接 require 本文件）。
 
-const FIELDS = ['contact', 'asset'];
+const FIELDS = ['contact', 'asset', 'dna'];
 
 async function notify(db, toOpenid, type, payload) {
   await db.collection('notifications').add({
