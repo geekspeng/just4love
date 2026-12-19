@@ -126,7 +126,7 @@
   - 单测锚点：对称、对角线 88、锚点对值、越界类型返回 `null`。
 - `tagScore(tagsA, tagsB)`：两侧 4 类标签展平为集合；并集为空 → `null`；否则 `round(交集/并集 × 100)`（Jaccard）。
 - `combineScores(tag, compat)`：两项都有 → `round(0.5*tag + 0.5*compat)`；仅一项 → 该项；都无 → `null`。
-- `computeMatch({ myTags, myType }, { tags, dnaType })` → `{ score, tagScore, compatScore, myType, theirType } | null`（`score === null && compatScore === null && tagScore === null` 时返回 null 整体）。
+- `computeMatch(myProfile, targetProfile)`（读取双方 profile 的 `tags` 与 `dna.type`）→ `{ score, tagScore, compatScore, myType, theirType } | null`（三项分数全为 null 时返回 null 整体；缺项字段为 null）。
 - 计分：`computeAxes(levels, completedLevels, answers)`、`deriveType(axes)`、`toDnaSummary(dna)`（`dna && dna.type ? { level, type, typeLabel } : null`）。
 
 ### 2.2 `listProfiles`
