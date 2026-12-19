@@ -48,6 +48,20 @@ describe('P5 匹配增强 E2E（真实云函数）', () => {
     expect(setup.dnaQuestions).toMatch(/^(created|exists)$/);
     const login = await callCloud(mp, 'login', {});
     expect(login && login.user).toBeTruthy();
+    // 用例 5 依赖本人资料 basicInit=true（getProfileDetail 对未完善资料返回 not found）；
+    // 仅账号未完善时补齐基础资料（不覆盖既有资料），保证本文件可单独运行
+    const cur = await callCloud(mp, 'getMyProfile', {});
+    const profile = cur && cur.profile;
+    if (!profile || !profile.basicInit) {
+      const eb: Record<string, unknown> = (profile && profile.basic) || {};
+      const basic = Object.assign({}, eb, {
+        nickname: eb.nickname || 'P5嘉宾',
+        gender: eb.gender || '女',
+        birthday: eb.birthday || '1995-06-15',
+      });
+      const upd = await callCloud(mp, 'updateProfile', { patch: { basic } });
+      if (upd && upd.error) throw new Error('updateProfile failed: ' + JSON.stringify(upd));
+    }
   }, 120000);
 
   it('getDna：三级题库真实下发，选项不暴露计分轴', async () => {
@@ -61,13 +75,15 @@ describe('P5 匹配增强 E2E（真实云函数）', () => {
     expect(opt.pole).toBeUndefined();
   }, T);
 
-  it('DNA 页：初始仅初级解锁，完成 12 题全选 A → 写入 ESTJ 并展示结果', async () => {
+  it('DNA 页：层级解锁状态与完成态一致，完成 12 题全选 A → 写入 ESTJ 并展示结果', async () => {
     await navTo(mp, '/pages/dna/dna');
     await waitFor(async () => (await pageData<boolean>(mp, 'loading')) === false);
     const levels0 = await pageData<any[]>(mp, 'levels');
     expect(levels0.map((l) => l.key)).toEqual(['basic', 'advanced', 'deep']);
+    // 不变量（兼容重跑同账号已答过初级）：初级恒解锁，后级解锁 ⇔ 前一级已完成
     expect(levels0[0].unlocked).toBe(true);
-    expect(levels0[1].unlocked).toBe(false);
+    expect(levels0[1].unlocked).toBe(levels0[0].completed);
+    expect(levels0[2].unlocked).toBe(levels0[1].completed);
 
     // 展开初级 → 全选 A → 提交（async 方法不等待，轮询页面 data）
     await runInApp(mp, () => {
