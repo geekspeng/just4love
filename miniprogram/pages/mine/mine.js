@@ -10,6 +10,7 @@ const WIRED = {
   story: '/pages/story-edit/story-edit',
   tags: '/pages/tags-edit/tags-edit',
   preview: '/pages/profile-preview/profile-preview',
+  dna: '/pages/dna/dna',
   verify: '/pages/verification/verification',
   group: '/pages/group-qrcode/group-qrcode',
   admin: '/pages/admin/admin',
@@ -23,6 +24,7 @@ function buildMenus(role) {
     { id: 'story', label: '我的故事' },
     { id: 'tags', label: '我的标签' },
     { id: 'preview', label: '预览我的资料卡' },
+    { id: 'dna', label: '我的恋爱 DNA' },
     { id: 'verify', label: '我的认证' },
     { id: 'group', label: '加入交友群' },
   ];

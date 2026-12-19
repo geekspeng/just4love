@@ -1,0 +1,63 @@
+.dna__result {
+  margin-bottom: 20rpx;
+}
+.dna__result-hint {
+  font-size: 24rpx;
+}
+.dna__type {
+  font-size: 40rpx;
+  font-weight: 600;
+  color: var(--color-primary);
+  margin: 8rpx 0;
+}
+.dna__type--empty {
+  font-size: 30rpx;
+  color: var(--color-text-primary);
+}
+.dna__result-level {
+  font-size: 24rpx;
+}
+.dna__level {
+  margin-bottom: 20rpx;
+}
+.dna__level-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.dna__level-main {
+  flex: 1;
+  margin-right: 12rpx;
+}
+.dna__level-title {
+  font-size: 28rpx;
+  font-weight: 600;
+}
+.dna__level-sub {
+  font-size: 24rpx;
+  margin-top: 4rpx;
+}
+.dna__q {
+  margin-top: 24rpx;
+}
+.dna__q-text {
+  font-size: 26rpx;
+  margin-bottom: 12rpx;
+}
+.dna__opts {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+.dna__opt {
+  font-size: 26rpx;
+  padding: 18rpx 20rpx;
+  border-radius: 12rpx;
+  background: #f5f5f5;
+  color: var(--color-text-primary);
+}
+.dna__opt--on {
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+  border: 1rpx solid var(--color-primary);
+}

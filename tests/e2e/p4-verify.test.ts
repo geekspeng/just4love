@@ -128,7 +128,7 @@ describe('P4 认证与管理 E2E（真实云函数）', () => {
     await waitFor(async () => !!(await pageData<unknown>(mp, 'user')));
     const menus = await pageData<{ id: string }[]>(mp, 'menus');
     expect(menus.map((m) => m.id)).toEqual([
-      'edit', 'album', 'story', 'tags', 'preview', 'verify', 'group', 'settings',
+      'edit', 'album', 'story', 'tags', 'preview', 'dna', 'verify', 'group', 'settings',
     ]);
     // 缓存登录态确认后 menus 不含 admin（页面 data 层断言，等价 UI 不可见）
     const user = await runInApp<{ role: string }>(mp, () => wx.getStorageSync('j4l_user'));

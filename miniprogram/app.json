@@ -8,6 +8,7 @@
     "pages/story-edit/story-edit",
     "pages/tags-edit/tags-edit",
     "pages/profile-preview/profile-preview",
+    "pages/dna/dna",
     "pages/settings/settings",
     "pages/agreement/agreement",
     "pages/profile-detail/profile-detail",

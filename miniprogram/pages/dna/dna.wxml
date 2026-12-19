@@ -1,0 +1,42 @@
+<view class="container dna">
+  <view class="card dna__result" wx:if="{{result}}">
+    <view class="text-secondary dna__result-hint">你的恋爱 DNA</view>
+    <view class="dna__type">{{result.type}} · {{result.typeLabel}}</view>
+    <view class="text-secondary dna__result-level">已完成{{result.levelText}}</view>
+  </view>
+  <view class="card dna__result" wx:elif="{{!loading && !loadError}}">
+    <view class="dna__type dna__type--empty">还没有你的恋爱 DNA</view>
+    <view class="text-secondary">完成下面的初级问卷，解锁人格类型与匹配度</view>
+  </view>
+
+  <view class="card dna__level" wx:for="{{levels}}" wx:key="key">
+    <view class="dna__level-head" data-key="{{item.key}}" bindtap="onToggleLevel">
+      <view class="dna__level-main">
+        <view class="dna__level-title">{{item.title}}</view>
+        <view class="text-secondary dna__level-sub">{{item.intro}}</view>
+      </view>
+      <t-tag wx:if="{{item.completed}}" theme="primary" variant="light" size="small">已完成</t-tag>
+      <t-tag wx:elif="{{!item.unlocked}}" theme="default" variant="light" size="small">未解锁</t-tag>
+      <text wx:else class="text-secondary">{{item.expanded ? '▲' : '▼'}}</text>
+    </view>
+
+    <block wx:if="{{item.expanded}}">
+      <view class="dna__q" wx:for="{{item.questions}}" wx:for-item="q" wx:key="id">
+        <view class="dna__q-text">{{q.text}}</view>
+        <view class="dna__opts">
+          <view
+            wx:for="{{q.options}}" wx:for-item="opt" wx:key="value"
+            class="dna__opt {{opt.selected ? 'dna__opt--on' : ''}}"
+            data-level="{{item.key}}" data-qid="{{q.id}}" data-value="{{opt.value}}"
+            bindtap="onSelectOption"
+          >{{opt.label}}</view>
+        </view>
+      </view>
+      <t-button block theme="primary" loading="{{submitting}}" data-key="{{item.key}}" bind:tap="onSubmitLevel">
+        {{item.completed ? '重新提交' : '提交本级答案'}}
+      </t-button>
+    </block>
+  </view>
+
+  <t-empty wx:if="{{!loading && loadError}}" description="加载失败，请下拉重试或稍后再试" />
+</view>
