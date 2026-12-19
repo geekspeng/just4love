@@ -28,7 +28,7 @@ Page({
     this.setData({ loading: true, loadError: false });
     const res = await callFunction('getDna');
     if (!res || res.error) {
-      this.setData({ loading: false, loadError: true });
+      this.setData({ loading: false, loadError: true, levels: [], result: null });
       return;
     }
     this._bank = res.levels || [];

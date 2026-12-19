@@ -114,7 +114,7 @@ describe('P5 匹配增强 E2E（真实云函数）', () => {
     expect(levels1[1].unlocked).toBe(true);
   }, T);
 
-  it('重测覆盖：直接直调 submitDna 提交全 B → INFP；随后恢复全 A 为 ESTJ', async () => {
+  it('重测覆盖：直调 submitDna 提交全 B → INFP；随后恢复全 A 为 ESTJ', async () => {
     const g = await callCloud(mp, 'getDna', {});
     const basic = g.levels.find((l: any) => l.key === 'basic');
     const allB: Record<string, string> = {};
@@ -173,7 +173,9 @@ describe('P5 匹配增强 E2E（真实云函数）', () => {
     expect(d.dnaAxes).toHaveLength(4);
     // 列表/VO 不泄答案：本人详情 dnaDetail 属本人视角，公开侧见下一断言
     const list = await callCloud(mp, 'listProfiles', { page: 1, pageSize: 10 });
-    for (const item of list.list || []) {
+    expect(list.error).toBeUndefined();
+    expect(Array.isArray(list.list)).toBe(true);
+    for (const item of list.list) {
       expect(item.dna && item.dna.answers).toBeFalsy();
     }
   }, T);

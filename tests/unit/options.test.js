@@ -64,4 +64,9 @@ describe('utils/options', () => {
     expect(all.slice().sort()).toEqual(o.STORY_TOPICS.slice().sort());
     keys.forEach((k) => expect(o.STORY_TYPES[k]).toHaveLength(3));
   });
+
+  test('云函数 listProfiles 的 STORY_TYPES 与前端选项池深度同步', () => {
+    const cf = require('../../cloudfunctions/listProfiles/index.js');
+    expect(cf.STORY_TYPES).toEqual(o.STORY_TYPES);
+  });
 });

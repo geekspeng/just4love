@@ -192,6 +192,9 @@ Page({
     }
     this.setData({ ['consents.' + field]: res.status || 'pending' });
     wx.showToast({ title: res.status === 'approved' ? '对方已同意，已解锁' : '已发送申请，等待对方同意', icon: 'none' });
+    if (res.status === 'approved') {
+      await this.loadDetail(this.data.profileId); // 幂等已同意：重载解锁后的隐私/DNA 详情
+    }
   },
 
   // 举报入口 → 举报表单页（T10 提供页面后接通；本任务先留跳转）

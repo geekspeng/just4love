@@ -290,7 +290,7 @@ async function getProfileDetailByOpenid(openid, profileId, db) {
     return {
       profile: vo, verified: isVerified, self: false, quota: { used: 0, limit: -1 },
       consents: { contact: 'approved', asset: 'approved', dna: 'approved' },
-      match: dnaComputeMatch(myProfile || {}, target),
+      match: myProfile ? dnaComputeMatch(myProfile, target) : null,
     };
   }
 
@@ -302,7 +302,7 @@ async function getProfileDetailByOpenid(openid, profileId, db) {
   const seen = new Set(logs.data.map((l) => l.targetId));
 
   const cv = await buildConsentView(db, openid, target);
-  const match = dnaComputeMatch(myProfile || {}, target);
+  const match = myProfile ? dnaComputeMatch(myProfile, target) : null;
 
   if (seen.has(profileId)) {
     const vo = await withConsentExtras(toCardVO(target, targetRole), cv, target, db);

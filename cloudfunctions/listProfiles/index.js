@@ -276,3 +276,4 @@ exports.main = async (event) => {
 };
 exports.listProfilesByOpenid = listProfilesByOpenid;
 exports.dnaLib = DNA_LIB;
+exports.STORY_TYPES = STORY_TYPES;
