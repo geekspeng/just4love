@@ -1,0 +1,11 @@
+{
+  "name": "getDna",
+  "version": "1.0.0",
+  "description": "恋爱 DNA 题库下发与我的当前结果",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3",
+    "sax": "1.4.4"
+  },
+  "private": true
+}
