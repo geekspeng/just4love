@@ -52,18 +52,18 @@
         <!-- 既有 contact/asset 申请行保持不变 -->
         <view class="detail__consent-row" wx:if="{{consents.contact !== 'approved'}}">
           <text class="detail__consent-label text-secondary">联系方式</text>
-          <t-button wx:if="{{consents.contact === 'pending'}}" size="small" disabled>等待对方同意</t-button>
-          <t-button wx:elif="{{consents.contact === 'rejected'}}" size="small" variant="outline" disabled>对方已拒绝</t-button>
-          <t-button wx:else size="small" variant="outline" theme="primary"
+          <t-button custom-style="width:auto;min-width:0;" wx:if="{{consents.contact === 'pending'}}" size="small" disabled>等待对方同意</t-button>
+          <t-button custom-style="width:auto;min-width:0;" wx:elif="{{consents.contact === 'rejected'}}" size="small" variant="outline" disabled>对方已拒绝</t-button>
+          <t-button custom-style="width:auto;min-width:0;" wx:else size="small" variant="outline" theme="primary"
                     loading="{{requesting === 'contact'}}" bind:tap="onRequestConsent" data-field="contact">
             {{consents.contact === 'revoked' ? '重新申请' : '申请查看'}}
           </t-button>
         </view>
         <view class="detail__consent-row" wx:if="{{consents.asset !== 'approved'}}">
           <text class="detail__consent-label text-secondary">资产信息</text>
-          <t-button wx:if="{{consents.asset === 'pending'}}" size="small" disabled>等待对方同意</t-button>
-          <t-button wx:elif="{{consents.asset === 'rejected'}}" size="small" variant="outline" disabled>对方已拒绝</t-button>
-          <t-button wx:else size="small" variant="outline" theme="primary"
+          <t-button custom-style="width:auto;min-width:0;" wx:if="{{consents.asset === 'pending'}}" size="small" disabled>等待对方同意</t-button>
+          <t-button custom-style="width:auto;min-width:0;" wx:elif="{{consents.asset === 'rejected'}}" size="small" variant="outline" disabled>对方已拒绝</t-button>
+          <t-button custom-style="width:auto;min-width:0;" wx:else size="small" variant="outline" theme="primary"
                     loading="{{requesting === 'asset'}}" bind:tap="onRequestConsent" data-field="asset">
             {{consents.asset === 'revoked' ? '重新申请' : '申请查看'}}
           </t-button>
@@ -72,9 +72,9 @@
         <!-- 恋爱 DNA 详情申请行（目标有 DNA 时展示，状态机复用） -->
         <view class="detail__consent-row" wx:if="{{profile.dna && consents.dna !== 'approved'}}">
           <text class="detail__consent-label text-secondary">恋爱 DNA 详情</text>
-          <t-button wx:if="{{consents.dna === 'pending'}}" size="small" disabled>等待对方同意</t-button>
-          <t-button wx:elif="{{consents.dna === 'rejected'}}" size="small" variant="outline" disabled>对方已拒绝</t-button>
-          <t-button wx:else size="small" variant="outline" theme="primary"
+          <t-button custom-style="width:auto;min-width:0;" wx:if="{{consents.dna === 'pending'}}" size="small" disabled>等待对方同意</t-button>
+          <t-button custom-style="width:auto;min-width:0;" wx:elif="{{consents.dna === 'rejected'}}" size="small" variant="outline" disabled>对方已拒绝</t-button>
+          <t-button custom-style="width:auto;min-width:0;" wx:else size="small" variant="outline" theme="primary"
                     loading="{{requesting === 'dna'}}" bind:tap="onRequestConsent" data-field="dna">
             {{consents.dna === 'revoked' ? '重新申请' : '申请查看'}}
           </t-button>
@@ -97,15 +97,15 @@
 
     <!-- 按钮组：心动互配 / 聊天导流（解锁后复制联系方式）/ 无感（P3 激活） -->
     <view class="detail__actions" wx:if="{{!self}}">
-      <t-button class="detail__btn" variant="outline" loading="{{interacting}}" bind:tap="onPass">无感</t-button>
-      <t-button class="detail__btn" variant="outline" theme="primary" bind:tap="onChat">聊天</t-button>
-      <t-button class="detail__btn" theme="primary" loading="{{interacting}}" bind:tap="onLike">心动</t-button>
+      <t-button class="detail__btn" block variant="outline" loading="{{interacting}}" bind:tap="onPass" custom-style="width:100%;min-width:0;">无感</t-button>
+      <t-button class="detail__btn" block variant="outline" theme="primary" bind:tap="onChat" custom-style="width:100%;min-width:0;">聊天</t-button>
+      <t-button class="detail__btn" block theme="primary" loading="{{interacting}}" bind:tap="onLike" custom-style="width:100%;min-width:0;">心动</t-button>
     </view>
 
     <!-- 更多菜单：分享（原生 open-type 裁定保留，样式对齐 t-button）+ 举报（P3 激活表单） -->
     <view class="detail__footer">
       <button class="detail__share" open-type="share">分享资料卡</button>
-      <t-button class="detail__report" variant="text" size="small" bind:tap="onReport">举报</t-button>
+      <t-button class="detail__report" custom-style="width:auto;min-width:0;" variant="text" size="small" bind:tap="onReport">举报</t-button>
     </view>
 
     <view class="detail__quota text-secondary" wx:if="{{quota && quota.limit > 0}}">

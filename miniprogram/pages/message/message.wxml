@@ -1,7 +1,7 @@
 <view class="container message">
   <view class="card message__entries">
-    <t-cell title="谁看过我" arrow hover bind:tap="onOpenInteractions" data-type="view" />
-    <t-cell title="喜欢我的" arrow hover bind:tap="onOpenInteractions" data-type="like" />
+    <t-cell title="谁看过我" left-icon="browse" arrow hover bind:tap="onOpenInteractions" data-type="view" />
+    <t-cell title="喜欢我的" left-icon="heart-filled" arrow hover bind:tap="onOpenInteractions" data-type="like" />
   </view>
 
   <view class="message__list">
@@ -14,7 +14,7 @@
       data-read="{{item.read}}"
       bindtap="onTapEntry"
     >
-      <t-avatar class="message__avatar" shape="circle" size="88rpx" /><!-- 通知 payload 无头像快照，用默认占位 -->
+      <t-avatar class="message__avatar message__avatar--{{item.type}}" shape="circle" size="88rpx" icon="{{item.icon}}" />
       <view class="message__body">
         <view class="message__text">{{item.text}}</view>
         <view class="message__time text-secondary">{{item.createdAt}}</view>

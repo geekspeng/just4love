@@ -15,7 +15,7 @@
                bindlongpress="onRemoveShot" />
         <view class="verify__shot verify__shot--add" data-idx="{{idx}}" bindtap="onAddShot">＋</view>
       </view>
-      <t-button size="small" theme="primary" variant="outline" loading="{{item.submitting}}"
+      <t-button size="small" theme="primary" variant="outline" custom-style="width:auto;min-width:0;" loading="{{item.submitting}}"
                 data-idx="{{idx}}" bind:tap="onSubmit">
         {{item.status === 'rejected' ? '重新提交' : '提交审核'}}
       </t-button>

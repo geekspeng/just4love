@@ -9,6 +9,18 @@ function fieldText(field) {
   return '联系方式';
 }
 
+// 通知类型 → TDesign 图标（与类型语义对应）
+function iconOf(n) {
+  switch (n.type) {
+    case 'like': return 'heart-filled';
+    case 'view': return 'browse';
+    case 'match': return 'heart';
+    case 'consent_request': return 'lock-on';
+    case 'consent_result': return 'check-circle';
+    default: return 'chat-message';
+  }
+}
+
 // 通知类型 → 展示文案（payload 为写入时快照；name 兜底嘉宾编号）
 function entryText(n) {
   const name = (n.payload && (n.payload.nickname || n.payload.guestNo)) || '一位嘉宾';
@@ -47,7 +59,7 @@ Page({
     this.setData({ loading: false });
     if (!res || res.error) return; // 失败静默，保留下次 onShow 重试
     this.setData({
-      entries: (res.list || []).map((n) => Object.assign({}, n, { text: entryText(n) })),
+      entries: (res.list || []).map((n) => Object.assign({}, n, { text: entryText(n), icon: iconOf(n) })),
       unread: res.unread || 0,
     });
     this.syncBadge(res.unread || 0);

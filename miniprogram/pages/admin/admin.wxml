@@ -31,9 +31,9 @@
                  bindtap="onPreview" />
         </view>
         <view wx:if="{{item.status === 'pending'}}" class="admin__actions">
-          <t-button size="small" theme="primary" data-id="{{item._id}}" data-decision="approve"
+          <t-button size="small" theme="primary" custom-style="width:auto;min-width:0;" data-id="{{item._id}}" data-decision="approve"
                     bind:tap="onReview">通过</t-button>
-          <t-button size="small" variant="outline" data-id="{{item._id}}" data-decision="reject"
+          <t-button size="small" variant="outline" custom-style="width:auto;min-width:0;" data-id="{{item._id}}" data-decision="reject"
                     bind:tap="onReview">驳回</t-button>
         </view>
       </view>
@@ -56,9 +56,9 @@
                  bindtap="onPreview" />
         </view>
         <view wx:if="{{item.status === 'pending'}}" class="admin__actions">
-          <t-button size="small" theme="primary" data-id="{{item._id}}" data-handle="hide"
+          <t-button size="small" theme="primary" custom-style="width:auto;min-width:0;" data-id="{{item._id}}" data-handle="hide"
                     bind:tap="onHandleReport">隐藏资料</t-button>
-          <t-button size="small" variant="outline" data-id="{{item._id}}" data-handle="ignore"
+          <t-button size="small" variant="outline" custom-style="width:auto;min-width:0;" data-id="{{item._id}}" data-handle="ignore"
                     bind:tap="onHandleReport">忽略</t-button>
         </view>
       </view>
@@ -70,7 +70,7 @@
       <view class="admin__search">
         <input class="admin__input" value="{{keyword}}" placeholder="按嘉宾编号 / 昵称搜索"
                confirm-type="search" bindinput="onKeywordInput" bindconfirm="loadGuests" />
-        <t-button size="small" variant="outline" theme="primary" bind:tap="loadGuests">搜索</t-button>
+        <t-button size="small" variant="outline" theme="primary" custom-style="width:auto;min-width:0;" bind:tap="loadGuests">搜索</t-button>
       </view>
       <view class="card admin__card" wx:for="{{guests}}" wx:key="profileId">
         <view class="admin__row">
@@ -83,9 +83,9 @@
           </view>
         </view>
         <view class="admin__actions">
-          <t-button size="small" variant="outline" data-id="{{item.profileId}}" data-field="listed"
+          <t-button size="small" variant="outline" custom-style="width:auto;min-width:0;" data-id="{{item.profileId}}" data-field="listed"
                     bind:tap="onToggleFlag">{{item.listed ? '下架' : '上架'}}</t-button>
-          <t-button size="small" variant="outline" data-id="{{item.profileId}}" data-field="forceHidden"
+          <t-button size="small" variant="outline" custom-style="width:auto;min-width:0;" data-id="{{item.profileId}}" data-field="forceHidden"
                     bind:tap="onToggleFlag">{{item.forceHidden ? '恢复展示' : '强制隐藏'}}</t-button>
         </view>
       </view>
@@ -106,7 +106,7 @@
           <input class="admin__input admin__input--num" type="number" value="{{quotas.verified}}"
                  data-key="verified" bindinput="onQuotaInput" />
         </view>
-        <t-button size="small" theme="primary" loading="{{savingQuotas}}" bind:tap="onSaveQuotas">保存配额</t-button>
+        <t-button size="small" theme="primary" custom-style="width:auto;min-width:0;" loading="{{savingQuotas}}" bind:tap="onSaveQuotas">保存配额</t-button>
       </view>
 
       <view class="card admin__card">
@@ -114,7 +114,7 @@
         <image wx:if="{{groupQrFileID}}" class="admin__qr" src="{{groupQrFileID}}" mode="aspectFit"
                bindtap="onPreviewQr" />
         <view wx:else class="text-secondary admin__sub">未配置</view>
-        <t-button size="small" variant="outline" theme="primary" loading="{{uploadingQr}}"
+        <t-button size="small" variant="outline" theme="primary" custom-style="width:auto;min-width:0;" loading="{{uploadingQr}}"
                   bind:tap="onChooseQr">{{groupQrFileID ? '更换二维码' : '上传二维码'}}</t-button>
       </view>
     </block>

@@ -2,6 +2,7 @@
   "navigationBarTitleText": "我的恋爱 DNA",
   "enablePullDownRefresh": true,
   "usingComponents": {
+    "t-icon": "tdesign-miniprogram/icon/icon",
     "t-button": "tdesign-miniprogram/button/button",
     "t-empty": "tdesign-miniprogram/empty/empty",
     "t-tag": "tdesign-miniprogram/tag/tag"

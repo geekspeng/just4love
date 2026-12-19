@@ -43,6 +43,24 @@ function buildDisplay(p) {
     : null;
   const matchScore = typeof p.matchScore === 'number' ? p.matchScore : null;
 
+  // 列表紧凑卡片视图：只保留推荐流需要的核心信息（年龄/城市/学历/职业/标签/照片预览）
+  const age = basic.birthday ? formatAge(Number(basic.birthday.slice(0, 4))) : '';
+  const metaParts = [];
+  if (age) metaParts.push(age);
+  if (basic.gender) metaParts.push(basic.gender);
+  if (about.city) metaParts.push(about.city);
+  if (about.education) metaParts.push(about.education);
+  const jobParts = [about.job, about.school].filter(Boolean);
+  const flatTags = Object.keys(TAG_TITLES).reduce((acc, k) => acc.concat(tags[k] || []), []);
+  const compactView = {
+    nickname: basic.nickname || basic.guestNo || '未命名',
+    metaLine: metaParts.join(' · '),
+    jobLine: jobParts.join(' · '),
+    signature: basic.signature || '',
+    tags: flatTags.slice(0, 5),
+    albumList: (p.album || []).slice(0, 3),
+  };
+
   return {
     infoRows: rows,
     tagGroups,
@@ -51,6 +69,7 @@ function buildDisplay(p) {
     storyList: p.stories || [],
     dnaView: dna,
     matchScore,
+    compactView,
   };
 }
 
@@ -59,6 +78,7 @@ Component({
     profile: { type: Object, value: {} },
     showActions: { type: Boolean, value: false },
     verified: { type: Boolean, value: false },
+    compact: { type: Boolean, value: false },
   },
   data: {
     infoRows: [],
@@ -68,6 +88,7 @@ Component({
     storyList: [],
     dnaView: null,
     matchScore: null,
+    compactView: { nickname: '', metaLine: '', jobLine: '', signature: '', tags: [], albumList: [] },
     playingIndex: -1,
   },
   observers: {

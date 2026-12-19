@@ -1,4 +1,44 @@
-<view class="pc" bindtap="onTap">
+<view wx:if="{{compact}}" class="pc pc--compact" bindtap="onTap">
+  <view class="pcc__top">
+    <image class="pcc__avatar" src="{{profile.basic.avatarFileID}}" mode="aspectFill" />
+    <view class="pcc__main">
+      <view class="pcc__title-row">
+        <text class="pcc__name">{{compactView.nickname}}</text>
+        <text wx:if="{{verified}}" class="pcc__badge pcc__badge--verify">已实名</text>
+        <text wx:if="{{matchScore !== null}}" class="pcc__badge pcc__badge--match">匹配度 {{matchScore}}%</text>
+      </view>
+      <view wx:if="{{compactView.metaLine}}" class="pcc__meta">{{compactView.metaLine}}</view>
+      <view wx:if="{{compactView.jobLine}}" class="pcc__meta pcc__meta--sub">{{compactView.jobLine}}</view>
+      <view wx:if="{{compactView.signature}}" class="pcc__signature">“{{compactView.signature}}”</view>
+    </view>
+    <view class="pcc__chevron">›</view>
+  </view>
+
+  <view wx:if="{{compactView.tags.length}}" class="pcc__tags">
+    <text class="pcc__tag" wx:for="{{compactView.tags}}" wx:key="*this">{{item}}</text>
+  </view>
+
+  <view wx:if="{{compactView.albumList.length}}" class="pc__media">
+    <image
+      wx:for="{{compactView.albumList}}"
+      wx:key="category"
+      class="pc__media-img"
+      src="{{item.fileID}}"
+      mode="aspectFill"
+    />
+  </view>
+
+  <view wx:if="{{storyList.length}}" class="pcc__footer">
+    <view
+      class="pcc__voice"
+      catchtap="onPlayStory"
+      data-index="{{0}}"
+    >{{playingIndex === 0 ? '■ 停止语音介绍' : '▶ 播放语音介绍'}}</view>
+    <text wx:if="{{albumList.length}}" class="pcc__album-count text-secondary">{{albumList.length}} 张生活照</text>
+  </view>
+</view>
+
+<view wx:else class="pc" bindtap="onTap">
   <!-- 头部：编号|实名 · 头像 · 签名 -->
   <view class="pc__head">
     <image class="pc__avatar" src="{{profile.basic.avatarFileID}}" mode="aspectFill" />

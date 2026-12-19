@@ -1,11 +1,11 @@
 .recommend__list {
   display: flex;
   flex-direction: column;
-  gap: 20rpx;
+  gap: 24rpx;
 }
 .recommend__filter {
   display: block;
-  margin-bottom: 20rpx;
+  margin-bottom: 24rpx;
 }
 .recommend__empty {
   margin-top: 120rpx;
@@ -13,10 +13,10 @@
 .recommend__loading {
   display: flex;
   justify-content: center;
-  padding: 24rpx 0;
+  padding: 32rpx 0;
 }
 .recommend__more {
   text-align: center;
-  padding: 24rpx 0;
+  padding: 28rpx 0;
   font-size: 24rpx;
 }

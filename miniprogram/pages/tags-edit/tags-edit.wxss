@@ -1,14 +1,25 @@
 .tags__tip {
   font-size: 24rpx;
-  margin-bottom: 16rpx;
-}
-.tags__group {
   margin-bottom: 20rpx;
 }
+.tags__group {
+  margin-bottom: 24rpx;
+}
 .tags__title {
-  font-size: 28rpx;
-  font-weight: 600;
-  margin-bottom: 16rpx;
+  display: flex;
+  align-items: center;
+  font-size: 30rpx;
+  font-weight: 700;
+  margin-bottom: 18rpx;
+  color: var(--color-text-primary);
+}
+.tags__title::before {
+  content: '';
+  width: 8rpx;
+  height: 28rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(180deg, #ff8d96, #ff5a5f);
+  margin-right: 12rpx;
 }
 .tags__chips {
   display: flex;
@@ -18,5 +29,5 @@
   margin: 0 16rpx 16rpx 0;
 }
 .tags__save-btn {
-  margin-top: 16rpx;
+  margin-top: 24rpx;
 }

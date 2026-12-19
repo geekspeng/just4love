@@ -2,57 +2,78 @@
    颜色直接用主题变量：app.wxss 的工具类不穿透组件 styleIsolation） */
 .fp {
   background: #ffffff;
-  border-radius: var(--radius-card, 16rpx);
-  padding: 0 24rpx;
+  border-radius: var(--radius-card, 28rpx);
+  padding: 0 28rpx;
+  box-shadow: var(--shadow-card, 0 8rpx 28rpx rgba(29, 33, 41, 0.06));
+  border: 1rpx solid rgba(255, 255, 255, 0.9);
+  box-sizing: border-box;
 }
 .fp__bar {
   display: flex;
   align-items: center;
-  height: 88rpx;
+  height: 96rpx;
   gap: 12rpx;
+}
+.fp__bar-icon {
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 18rpx;
+  background: var(--color-primary-light, #fff1f2);
+  color: var(--color-primary, #ff5a5f);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 .fp__bar-title {
   font-size: 30rpx;
-  font-weight: 600;
-  color: var(--color-text-primary, #222222);
+  font-weight: 700;
+  color: var(--color-text-primary, #1d2129);
 }
 .fp__arrow {
-  font-size: 22rpx;
-  color: var(--color-text-secondary, #999999);
+  color: var(--color-text-tertiary, #a9b0ba);
+  margin-left: 4rpx;
 }
 .fp__bar-reset {
   margin-left: auto;
-  font-size: 26rpx;
+  font-size: 24rpx;
+  line-height: 1;
+  padding: 12rpx 22rpx;
+  border-radius: 999rpx;
+  background: var(--color-primary-light, #fff1f2);
   color: var(--color-primary, #ff5a5f);
 }
 .fp__body {
-  padding: 8rpx 0 24rpx;
+  padding: 8rpx 0 28rpx;
+  border-top: 1rpx solid #f2f3f5;
 }
 .fp__group {
-  margin-top: 24rpx;
+  margin-top: 28rpx;
 }
 .fp__label {
   display: block;
-  font-size: 26rpx;
-  color: var(--color-text-secondary, #999999);
-  margin-bottom: 12rpx;
+  font-size: 24rpx;
+  font-weight: 500;
+  color: var(--color-text-secondary, #86909c);
+  margin-bottom: 14rpx;
 }
 .fp__range {
   display: flex;
   align-items: center;
-  gap: 20rpx;
+  gap: 16rpx;
 }
 .fp__dash {
-  color: var(--color-text-secondary, #999999);
+  color: var(--color-text-tertiary, #a9b0ba);
 }
 .fp__picker {
   min-width: 160rpx;
-  padding: 10rpx 24rpx;
-  border: 1rpx solid #e5e5e5;
-  border-radius: 12rpx;
+  padding: 14rpx 24rpx;
+  background: #f7f7fa;
+  border-radius: 16rpx;
   font-size: 26rpx;
-  color: var(--color-text-primary, #222222);
+  color: var(--color-text-primary, #1d2129);
   text-align: center;
+  box-sizing: border-box;
 }
 .fp__chips {
   display: flex;
@@ -61,8 +82,8 @@
 }
 .fp__actions {
   display: flex;
-  gap: 24rpx;
-  margin-top: 32rpx;
+  gap: 20rpx;
+  margin-top: 36rpx;
 }
 .fp__btn {
   flex: 1;

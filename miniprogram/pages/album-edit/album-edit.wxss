@@ -24,9 +24,9 @@
 .album__thumb {
   width: 120rpx;
   height: 120rpx;
-  border-radius: 12rpx;
+  border-radius: 20rpx;
   overflow: hidden;
-  background: #eeeeee;
+  background: #f2f3f5;
 }
 .album__add {
   width: 120rpx;
@@ -35,10 +35,11 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  border: 2rpx dashed #dddddd;
-  border-radius: 12rpx;
+  border: 2rpx dashed rgba(255, 90, 95, 0.35);
+  border-radius: 20rpx;
+  background: #fff8f8;
   box-sizing: border-box;
-  color: var(--color-text-secondary);
+  color: var(--color-primary);
 }
 .album__add-text {
   font-size: 22rpx;

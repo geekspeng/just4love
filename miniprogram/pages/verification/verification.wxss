@@ -1,9 +1,13 @@
 .verify__intro {
   font-size: 24rpx;
-  margin-bottom: 20rpx;
+  line-height: 1.6;
+  padding: 20rpx 24rpx;
+  background: #fff7f8;
+  border-radius: 20rpx;
+  margin-bottom: 24rpx;
 }
 .verify__card {
-  margin-bottom: 20rpx;
+  margin-bottom: 24rpx;
 }
 .verify__head {
   display: flex;
@@ -12,31 +16,34 @@
   margin-bottom: 16rpx;
 }
 .verify__title {
-  font-size: 28rpx;
-  font-weight: 600;
+  font-size: 30rpx;
+  font-weight: 700;
+  color: var(--color-text-primary);
 }
 .verify__hint {
   font-size: 24rpx;
-  margin-bottom: 12rpx;
+  line-height: 1.6;
+  margin-bottom: 16rpx;
 }
 .verify__shots {
   display: flex;
   flex-wrap: wrap;
   gap: 16rpx;
-  margin-bottom: 16rpx;
+  margin-bottom: 20rpx;
 }
 .verify__shot {
   width: 160rpx;
   height: 160rpx;
-  border-radius: 12rpx;
-  background: #f5f5f5;
+  border-radius: 20rpx;
+  background: #f2f3f5;
 }
 .verify__shot--add {
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 48rpx;
-  color: var(--color-text-secondary, #999999);
-  border: 1rpx dashed #dddddd;
+  color: var(--color-primary);
+  border: 2rpx dashed rgba(255, 90, 95, 0.3);
+  background: #fff8f8;
   box-sizing: border-box;
 }

@@ -4,7 +4,7 @@
     <view class="dna__type">{{result.type}} · {{result.typeLabel}}</view>
     <view class="text-secondary dna__result-level">已完成{{result.levelText}}</view>
   </view>
-  <view class="card dna__result" wx:elif="{{!loading && !loadError}}">
+  <view class="card dna__result dna__result--empty" wx:elif="{{!loading && !loadError}}">
     <view class="dna__type dna__type--empty">还没有你的恋爱 DNA</view>
     <view class="text-secondary">完成下面的初级问卷，解锁人格类型与匹配度</view>
   </view>
@@ -17,7 +17,7 @@
       </view>
       <t-tag wx:if="{{item.completed}}" theme="primary" variant="light" size="small">已完成</t-tag>
       <t-tag wx:elif="{{!item.unlocked}}" theme="default" variant="light" size="small">未解锁</t-tag>
-      <text wx:else class="text-secondary">{{item.expanded ? '▲' : '▼'}}</text>
+      <t-icon wx:else name="{{item.expanded ? 'chevron-up' : 'chevron-down'}}" size="32rpx" class="dna__arrow" />
     </view>
 
     <block wx:if="{{item.expanded}}">
@@ -32,7 +32,7 @@
           >{{opt.label}}</view>
         </view>
       </view>
-      <t-button block theme="primary" loading="{{submitting}}" data-key="{{item.key}}" bind:tap="onSubmitLevel">
+      <t-button class="dna__submit" block custom-style="width:100%;min-width:0;" theme="primary" loading="{{submitting}}" data-key="{{item.key}}" bind:tap="onSubmitLevel">
         {{item.completed ? '重新提交' : '提交本级答案'}}
       </t-button>
     </block>

@@ -1,39 +1,102 @@
 .mine__profile {
   display: flex;
   align-items: center;
+  padding: 40rpx 32rpx;
+  border-radius: 32rpx;
+  background: linear-gradient(135deg, #ff7e87 0%, #ff5a5f 62%, #ff8a65 100%);
+  box-shadow: 0 16rpx 40rpx rgba(255, 90, 95, 0.24);
+  color: #ffffff;
 }
 .mine__avatar {
-  width: 120rpx;
-  height: 120rpx;
+  width: 128rpx;
+  height: 128rpx;
   border-radius: 50%;
-  background: #eeeeee;
+  background: #fff0f1;
+  border: 4rpx solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 8rpx 20rpx rgba(0, 0, 0, 0.12);
   flex-shrink: 0;
+  box-sizing: border-box;
 }
 .mine__info {
   margin-left: 24rpx;
+  flex: 1;
+  min-width: 0;
 }
 .mine__name {
-  font-size: 34rpx;
-  font-weight: 600;
+  font-size: 36rpx;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #ffffff;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .mine__meta {
   margin-top: 8rpx;
-  font-size: 26rpx;
+  font-size: 24rpx;
+  color: rgba(255, 255, 255, 0.86);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.mine__meta--no {
+  display: flex;
+}
+.mine__no {
+  display: inline-block;
+  padding: 4rpx 16rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  font-size: 22rpx;
+  line-height: 1.4;
+}
+.mine__signature {
+  color: rgba(255, 255, 255, 0.9);
+}
+.mine__profile-arrow {
+  color: rgba(255, 255, 255, 0.8);
+  margin-left: 12rpx;
+  flex-shrink: 0;
 }
 .mine__menus {
-  margin-top: 24rpx;
-  padding: 0;
+  margin-top: 28rpx;
+  padding: 8rpx 0;
+  overflow: hidden;
+  border-radius: var(--radius-card);
 }
 .mine__menu {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 28rpx 24rpx;
-  border-bottom: 1rpx solid #f0f0f0;
+  padding: 24rpx 28rpx;
+  border-bottom: 1rpx solid #f2f3f5;
 }
 .mine__menu:last-child {
   border-bottom: none;
 }
+.mine__menu-main {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.mine__menu-icon {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 20rpx;
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.mine__menu-label {
+  margin-left: 20rpx;
+  font-size: 30rpx;
+  color: var(--color-text-primary);
+}
 .mine__arrow {
-  font-size: 32rpx;
+  color: #c7ccd4;
+  flex-shrink: 0;
 }

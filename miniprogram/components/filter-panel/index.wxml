@@ -1,7 +1,8 @@
 <view class="fp">
   <view class="fp__bar" bindtap="onToggle">
+    <view class="fp__bar-icon"><t-icon name="filter" size="32rpx" /></view>
     <text class="fp__bar-title">筛选</text>
-    <text class="fp__arrow">{{expanded ? '▲' : '▼'}}</text>
+    <t-icon class="fp__arrow" name="{{expanded ? 'chevron-up' : 'chevron-down'}}" size="32rpx" />
     <view class="fp__bar-reset" catchtap="onReset">重置</view>
   </view>
 
@@ -77,8 +78,8 @@
     </view>
 
     <view class="fp__actions">
-      <t-button class="fp__btn" block bind:tap="onReset">重置</t-button>
-      <t-button class="fp__btn" theme="primary" block bind:tap="onApply">应用筛选</t-button>
+      <t-button class="fp__btn" block custom-style="width:100%;min-width:0;" bind:tap="onReset">重置</t-button>
+      <t-button class="fp__btn" theme="primary" block custom-style="width:100%;min-width:0;" bind:tap="onApply">应用筛选</t-button>
     </view>
   </view>
 

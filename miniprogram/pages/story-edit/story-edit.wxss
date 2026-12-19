@@ -24,8 +24,16 @@
   font-weight: 600;
 }
 .story__play {
-  font-size: 26rpx;
+  font-size: 24rpx;
   margin-left: 24rpx;
+  padding: 8rpx 20rpx;
+  border-radius: 999rpx;
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+}
+.story__play--on {
+  background: var(--color-primary);
+  color: #ffffff;
 }
 .story__del {
   font-size: 24rpx;
@@ -36,8 +44,10 @@
   align-items: center;
   justify-content: center;
   gap: 8rpx;
-  padding: 24rpx;
+  padding: 28rpx;
   color: var(--color-primary);
-  background: #ffffff;
+  background: #fff8f8;
+  border: 2rpx dashed rgba(255, 90, 95, 0.3);
   border-radius: var(--radius-card);
+  box-sizing: border-box;
 }

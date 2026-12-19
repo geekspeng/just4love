@@ -1,9 +1,15 @@
 .preview__privacy {
   margin-top: 24rpx;
+  padding: 24rpx;
   font-size: 26rpx;
+  text-align: center;
+  background: #fff8f8;
+  border-radius: 24rpx;
+  border: 1rpx solid #ffe4e6;
 }
 .preview__tip {
   text-align: center;
   font-size: 24rpx;
-  margin-top: 32rpx;
+  margin-top: 36rpx;
+  color: var(--color-text-tertiary);
 }

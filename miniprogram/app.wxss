@@ -1,17 +1,28 @@
-/* app.wxss —— 全局样式 */
+/* app.wxss —— 全局样式与设计令牌（暖色珊瑚主题） */
 
 /* 主题色（小程序 WXSS 支持 CSS 变量，基础库 2.x+ 生效） */
 page {
   --color-primary: #FF5A5F;
-  --color-primary-light: #fff1f1;
-  --color-text-primary: #222222;
-  --color-text-secondary: #999999;
-  --color-bg: #f7f7f7;
-  --radius-card: 16rpx;
+  --color-primary-dark: #F0444C;
+  --color-primary-light: #FFF1F2;
+  --color-gradient: linear-gradient(135deg, #FF7E87 0%, #FF5A5F 100%);
+  --color-text-primary: #1D2129;
+  --color-text-secondary: #86909C;
+  --color-text-tertiary: #A9B0BA;
+  --color-border: #EFF0F3;
+  --color-bg: #F7F5F6;
+  --radius-card: 28rpx;
+  --radius-small: 16rpx;
+  --shadow-card: 0 8rpx 28rpx rgba(29, 33, 41, 0.06);
 
   /* TDesign 主题映射：单一事实源仍是上方 --color-* */
   --td-brand-color: var(--color-primary);
+  --td-brand-color-active: var(--color-primary-dark);
+  --td-brand-color-light: var(--color-primary-light);
+  --td-success-color: #2D9C68;
+  --td-radius-default: var(--radius-small);
   --td-radius-large: var(--radius-card);
+  --td-button-border-radius: 999rpx;
 
   background-color: var(--color-bg);
   color: var(--color-text-primary);
@@ -23,7 +34,7 @@ page {
 
 /* 通用容器 */
 .container {
-  padding: 24rpx;
+  padding: 24rpx 24rpx 48rpx;
   box-sizing: border-box;
 }
 
@@ -31,8 +42,10 @@ page {
 .card {
   background: #ffffff;
   border-radius: var(--radius-card);
-  padding: 24rpx;
-  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
+  padding: 28rpx;
+  box-sizing: border-box;
+  box-shadow: var(--shadow-card);
+  border: 1rpx solid rgba(255, 255, 255, 0.9);
 }
 
 /* 主题色文字 */

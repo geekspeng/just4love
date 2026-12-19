@@ -193,3 +193,37 @@ describe('components/profile-card 恋爱 DNA 与匹配度', () => {
     comp.detach();
   });
 });
+
+describe('components/profile-card 紧凑列表模式', () => {
+  const COMPACT = Object.assign({}, FULL, {
+    album: [
+      { category: '日常生活', fileID: 'cloud://c1.jpg' },
+      { category: '旅行经历', fileID: 'cloud://c2.jpg' },
+    ],
+    stories: [{ topic: '我的周末', audioFileID: 'cloud://s1.mp3' }],
+    matchScore: 88,
+  });
+
+  test('compact=true 渲染紧凑卡片：姓名/实名/匹配度/关键信息/标签/照片预览，不展开完整详情区块', () => {
+    const comp = render({ profile: COMPACT, verified: true, compact: true });
+    const html = comp.dom.innerHTML;
+    expect(html).toContain('pc--compact');
+    expect(html).toContain('小鱼');
+    expect(html).toContain('已实名');
+    expect(html).toContain('匹配度 88%');
+    expect(html).toContain('广东省 深圳市');
+    expect(html).toContain('旅行');
+    expect(html).toContain('pc__media');
+    expect(html).not.toContain('关于我');
+    expect(html).not.toContain('希望你成熟稳重');
+    comp.detach();
+  });
+
+  test('默认完整模式不渲染紧凑布局', () => {
+    const comp = render({ profile: COMPACT, verified: true });
+    const html = comp.dom.innerHTML;
+    expect(html).not.toContain('pc--compact');
+    expect(html).toContain('关于我');
+    comp.detach();
+  });
+});

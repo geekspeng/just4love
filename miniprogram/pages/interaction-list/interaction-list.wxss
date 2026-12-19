@@ -8,13 +8,17 @@
 .message__item {
   display: flex;
   align-items: center;
+  padding: 24rpx;
+  border-radius: 24rpx;
 }
 .message__avatar {
   width: 88rpx;
   height: 88rpx;
   border-radius: 50%;
   overflow: hidden;
-  background: #eeeeee;
+  background: var(--color-primary-light, #fff1f2);
+  --td-avatar-bg-color: var(--color-primary-light, #fff1f2);
+  --td-avatar-content-color: var(--color-primary, #ff5a5f);
   flex-shrink: 0;
 }
 .message__body {

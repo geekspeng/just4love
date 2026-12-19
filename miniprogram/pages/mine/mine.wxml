@@ -1,5 +1,5 @@
 <view class="container mine">
-  <view class="mine__profile card" bindtap="onTapProfile">
+  <view class="mine__profile" bindtap="onTapProfile">
     <image
       class="mine__avatar"
       src="{{profileSummary.avatarFileID || '/assets/tabbar/mine.png'}}"
@@ -7,12 +7,13 @@
     />
     <view class="mine__info">
       <view class="mine__name">{{profileSummary.nickname || (user ? user.guestNo : '点击登录')}}</view>
-      <view class="mine__meta text-secondary">
-        <text wx:if="{{user}}">{{user.guestNo}}</text>
-        <text wx:elif="{{!user}}">微信一键登录，完善相亲资料</text>
+      <view class="mine__meta mine__meta--no" wx:if="{{user && profileSummary.nickname}}">
+        <text class="mine__no">{{user.guestNo}}</text>
       </view>
-      <view wx:if="{{profileSummary.signature}}" class="mine__meta text-secondary">{{profileSummary.signature}}</view>
+      <view class="mine__meta" wx:elif="{{!user}}">微信一键登录，完善相亲资料</view>
+      <view wx:if="{{profileSummary.signature}}" class="mine__meta mine__signature">{{profileSummary.signature}}</view>
     </view>
+    <t-icon class="mine__profile-arrow" name="chevron-right" size="36rpx" />
   </view>
 
   <view class="mine__menus card">
@@ -23,8 +24,11 @@
       data-id="{{item.id}}"
       bindtap="onTapMenu"
     >
-      <text>{{item.label}}</text>
-      <text class="mine__arrow text-secondary">›</text>
+      <view class="mine__menu-main">
+        <view class="mine__menu-icon"><t-icon name="{{item.icon}}" size="34rpx" /></view>
+        <text class="mine__menu-label">{{item.label}}</text>
+      </view>
+      <t-icon class="mine__arrow" name="chevron-right" size="34rpx" />
     </view>
   </view>
 </view>

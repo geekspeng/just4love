@@ -127,7 +127,7 @@
     </view>
   </view>
 
-  <t-button class="edit__save-btn" theme="primary" block loading="{{saving}}" disabled="{{saving}}" bind:tap="onSave">保存</t-button>
+  <t-button class="edit__save-btn" theme="primary" block custom-style="width:100%;min-width:0;" loading="{{saving}}" disabled="{{saving}}" bind:tap="onSave">保存</t-button>
 
   <!-- 共享单列选择器（PICKER_DEFS 驱动） -->
   <t-picker visible="{{pickerVisible}}" title="{{pickerTitle}}" value="{{pickerValue}}"

@@ -17,5 +17,5 @@
     </view>
   </view>
 
-  <t-button class="tags__save-btn" theme="primary" block loading="{{saving}}" disabled="{{saving}}" bind:tap="onSave">保存</t-button>
+  <t-button class="tags__save-btn" theme="primary" block custom-style="width:100%;min-width:0;" loading="{{saving}}" disabled="{{saving}}" bind:tap="onSave">保存</t-button>
 </view>

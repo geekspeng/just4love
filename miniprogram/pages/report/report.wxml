@@ -34,6 +34,6 @@
       <view class="text-secondary report__hint">长按已上传截图可移除</view>
     </view>
 
-    <t-button class="report__submit" theme="primary" block loading="{{submitting}}" disabled="{{submitting}}" bind:tap="onSubmit">提交举报</t-button>
+    <t-button class="report__submit" theme="primary" block custom-style="width:100%;min-width:0;" loading="{{submitting}}" disabled="{{submitting}}" bind:tap="onSubmit">提交举报</t-button>
   </block>
 </view>

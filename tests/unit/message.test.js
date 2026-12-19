@@ -62,3 +62,23 @@ describe('pages/message 通知文案', () => {
     ]);
   });
 });
+
+describe('pages/message 通知图标', () => {
+  test('不同通知类型映射到 TDesign 图标', async () => {
+    async function iconsFor(list) {
+      callFunction.mockResolvedValueOnce({ list, unread: 0 });
+      const ctx = makeCtx();
+      await pageConfig.loadList.call(ctx);
+      return ctx.data.entries.map((e) => e.icon);
+    }
+    const icons = await iconsFor([
+      { _id: '1', type: 'like', payload: {}, read: false },
+      { _id: '2', type: 'view', payload: {}, read: false },
+      { _id: '3', type: 'match', payload: {}, read: false },
+      { _id: '4', type: 'consent_request', payload: {}, read: false },
+      { _id: '5', type: 'consent_result', payload: {}, read: false },
+      { _id: '6', type: 'unknown', payload: {}, read: false },
+    ]);
+    expect(icons).toEqual(['heart-filled', 'browse', 'heart', 'lock-on', 'check-circle', 'chat-message']);
+  });
+});
