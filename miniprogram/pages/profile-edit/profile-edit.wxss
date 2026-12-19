@@ -1,4 +1,13 @@
 /* profile-edit —— 资料编辑 */
+/* 页面级统一 TDesign t-cell 排版：行内边距与字号对齐下方自定义行（28rpx），避免混排错位 */
+.edit {
+  --td-cell-horizontal-padding: 0;
+  --td-cell-vertical-padding: 22rpx;
+  --td-cell-title-font: 28rpx/44rpx -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica,
+    'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --td-cell-note-font-size: 28rpx;
+  --td-cell-right-icon-size: 40rpx;
+}
 .edit__card {
   margin-top: 24rpx;
 }
@@ -36,7 +45,7 @@
 .edit__textarea {
   width: 100%;
   min-height: 140rpx;
-  font-size: 26rpx;
+  font-size: 28rpx;
   padding: 16rpx;
   box-sizing: border-box;
   background: #fafafa;
@@ -44,11 +53,11 @@
   margin-bottom: 8rpx;
 }
 .edit__hint {
-  font-size: 22rpx;
+  font-size: 24rpx;
   margin-left: 12rpx;
 }
 .edit__lock {
-  font-size: 22rpx;
+  font-size: 24rpx;
   padding-top: 12rpx;
 }
 /* basicInit 后锁定的选择 cell（性别/生日）：置灰且 tap 被守卫拦截 */
@@ -81,7 +90,7 @@
   flex-shrink: 0;
   background: var(--color-primary);
   color: #ffffff;
-  font-size: 22rpx;
+  font-size: 24rpx;
 }
 .edit__chip {
   margin: 0 16rpx 16rpx 0;
