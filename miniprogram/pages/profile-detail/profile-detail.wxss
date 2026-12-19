@@ -46,3 +46,40 @@
 .detail__consent-label {
   font-size: 26rpx;
 }
+.detail__match {
+  margin-top: 20rpx;
+}
+.detail__match-title {
+  font-size: 28rpx;
+  font-weight: 600;
+  margin-bottom: 12rpx;
+}
+.detail__match-row {
+  font-size: 24rpx;
+  margin-top: 6rpx;
+}
+.detail__dna {
+  margin-top: 20rpx;
+}
+.detail__dna-title {
+  font-size: 28rpx;
+  font-weight: 600;
+  margin-bottom: 12rpx;
+}
+.detail__dna-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 24rpx;
+  padding: 6rpx 0;
+}
+.detail__dna-qa {
+  border-top: 1rpx solid #f0f0f0;
+  padding: 12rpx 0;
+}
+.detail__dna-q {
+  font-size: 26rpx;
+}
+.detail__dna-a {
+  font-size: 24rpx;
+  margin-top: 4rpx;
+}

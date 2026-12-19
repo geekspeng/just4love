@@ -2,6 +2,13 @@
 // 未读红点 + 点击已读 + tabBar 角标；consent_request 行内同意/拒绝；顶部入口进谁看过我/喜欢我的。
 const { callFunction } = require('../../utils/request.js');
 
+// 授权字段 → 文案（与 requestConsent/respondConsent 的 field 字面量同步）
+function fieldText(field) {
+  if (field === 'asset') return '资产信息';
+  if (field === 'dna') return '恋爱 DNA 详情';
+  return '联系方式';
+}
+
 // 通知类型 → 展示文案（payload 为写入时快照；name 兜底嘉宾编号）
 function entryText(n) {
   const name = (n.payload && (n.payload.nickname || n.payload.guestNo)) || '一位嘉宾';
@@ -9,11 +16,10 @@ function entryText(n) {
     case 'like': return name + ' 对你心动了';
     case 'view': return name + ' 查看了你的资料';
     case 'match': return '与 ' + name + ' 匹配成功！可申请查看联系方式';
-    case 'consent_request': return name + ' 申请查看你的' + (n.payload.field === 'asset' ? '资产信息' : '联系方式');
+    case 'consent_request': return name + ' 申请查看你的' + fieldText(n.payload.field);
     case 'consent_result': {
-      const field = n.payload.field === 'asset' ? '资产信息' : '联系方式';
       const map = { approved: '已同意，对方现在可查看', rejected: '已拒绝', revoked: '已撤销' };
-      return '你的' + field + '申请：' + (map[n.payload.status] || '已更新');
+      return '你的' + fieldText(n.payload.field) + '申请：' + (map[n.payload.status] || '已更新');
     }
     default: return '收到一条新消息';
   }

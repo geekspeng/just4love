@@ -27,6 +27,13 @@
   <block wx:elif="{{profile}}">
     <profile-card profile="{{profile}}" verified="{{verified}}" />
 
+    <!-- 双方匹配度（登录用户且有数据时展示） -->
+    <view class="detail__match card" wx:if="{{matchView}}">
+      <view class="detail__match-title">双方匹配度 {{matchView.score}}%</view>
+      <view class="detail__match-row text-secondary">{{matchView.tagLine}}</view>
+      <view class="detail__match-row text-secondary">{{matchView.dnaLine}}</view>
+    </view>
+
     <!-- 隐私区：self/admin 全量明文（未填写兜底）；他人已解锁子段明文；未解锁子段各自给申请入口 -->
     <block wx:if="{{profile.privacy || self}}">
       <view class="detail__privacy">
@@ -39,9 +46,10 @@
       </view>
     </block>
     <block wx:if="{{!self}}">
-      <view class="detail__privacy" wx:if="{{consents.contact !== 'approved' || consents.asset !== 'approved'}}">
+      <view class="detail__privacy" wx:if="{{consents.contact !== 'approved' || consents.asset !== 'approved' || (profile.dna && consents.dna !== 'approved')}}">
         <t-cell wx:if="{{consents.contact !== 'approved' && consents.asset !== 'approved'}}"
                 left-icon="user-locked" title="联系方式与资产" note="征求同意后可见" />
+        <!-- 既有 contact/asset 申请行保持不变 -->
         <view class="detail__consent-row" wx:if="{{consents.contact !== 'approved'}}">
           <text class="detail__consent-label text-secondary">联系方式</text>
           <t-button wx:if="{{consents.contact === 'pending'}}" size="small" disabled>等待对方同意</t-button>
@@ -60,8 +68,32 @@
             {{consents.asset === 'revoked' ? '重新申请' : '申请查看'}}
           </t-button>
         </view>
+
+        <!-- 恋爱 DNA 详情申请行（目标有 DNA 时展示，状态机复用） -->
+        <view class="detail__consent-row" wx:if="{{profile.dna && consents.dna !== 'approved'}}">
+          <text class="detail__consent-label text-secondary">恋爱 DNA 详情</text>
+          <t-button wx:if="{{consents.dna === 'pending'}}" size="small" disabled>等待对方同意</t-button>
+          <t-button wx:elif="{{consents.dna === 'rejected'}}" size="small" variant="outline" disabled>对方已拒绝</t-button>
+          <t-button wx:else size="small" variant="outline" theme="primary"
+                    loading="{{requesting === 'dna'}}" bind:tap="onRequestConsent" data-field="dna">
+            {{consents.dna === 'revoked' ? '重新申请' : '申请查看'}}
+          </t-button>
+        </view>
       </view>
     </block>
+
+    <!-- 恋爱 DNA 详情（本人 / 管理员 / 已授权） -->
+    <view class="detail__dna card" wx:if="{{profile.dnaDetail}}">
+      <view class="detail__dna-title">恋爱 DNA 详情</view>
+      <view class="detail__dna-axis" wx:for="{{dnaAxes}}" wx:key="label">
+        <text class="detail__dna-axis-key">{{item.label}}</text>
+        <text class="text-secondary">{{item.text}}</text>
+      </view>
+      <view class="detail__dna-qa" wx:for="{{profile.dnaDetail.answers}}" wx:key="questionId">
+        <view class="detail__dna-q">{{item.question}}</view>
+        <view class="detail__dna-a text-secondary">{{item.answerLabel}}</view>
+      </view>
+    </view>
 
     <!-- 按钮组：心动互配 / 聊天导流（解锁后复制联系方式）/ 无感（P3 激活） -->
     <view class="detail__actions" wx:if="{{!self}}">

@@ -4,20 +4,51 @@
 const { callFunction } = require('../../utils/request.js');
 const { ensureLogin, clearLogin } = require('../../utils/auth.js');
 
+// DNA 维度标签（key 同时为 axes[key] 的两个字段名）
+const DNA_AXIS_LABELS = {
+  EI: ['外向 E', '内向 I'], SN: ['实感 S', '直觉 N'],
+  TF: ['思考 T', '情感 F'], JP: ['判断 J', '感知 P'],
+};
+
+// 匹配度视图模型（WXML 表达式受限，文案在此预计算）
+function buildMatchView(m) {
+  if (!m || m.score === null || m.score === undefined) return null;
+  const tag = (m.tagScore === null || m.tagScore === undefined) ? '暂无数据' : m.tagScore + '%';
+  const dna = (m.compatScore === null || m.compatScore === undefined) ? '暂无数据' : m.compatScore + '%';
+  const types = (m.myType && m.theirType) ? '（' + m.myType + ' × ' + m.theirType + '）' : '';
+  return { score: m.score, tagLine: '标签重合：' + tag, dnaLine: 'DNA 契合：' + dna + types };
+}
+
+// DNA 四维轴 → 展示行（缺省 0）
+function buildDnaAxes(axes) {
+  if (!axes) return [];
+  return Object.keys(DNA_AXIS_LABELS).map((key) => {
+    const a = axes[key] || {};
+    const [l0, l1] = DNA_AXIS_LABELS[key];
+    return {
+      label: key,
+      text: l0 + ' ' + (a[key[0]] || 0) + ' · ' + l1 + ' ' + (a[key[1]] || 0),
+    };
+  });
+}
+
 Page({
   data: {
     profile: null,
     verified: false,
     self: false,
     quota: null,
-    consents: { contact: 'none', asset: 'none' }, // none/pending/approved/rejected/revoked
+    consents: { contact: 'none', asset: 'none', dna: 'none' }, // none/pending/approved/rejected/revoked
     needLogin: false,
     quotaExceeded: false,
     notFound: false,
     loadError: false,   // 云调用失败（网络/未部署），区别于 notFound（P2 终审遗留）
     profileId: '',
     interacting: false, // 按钮防重
-    requesting: '',     // 正在申请的字段（contact/asset），防重
+    requesting: '',     // 正在申请的字段（contact/asset/dna），防重
+    match: null,
+    matchView: null,
+    dnaAxes: [],
   },
 
   async onLoad(options) {
@@ -49,12 +80,17 @@ Page({
       this.setData({ notFound: true });
       return;
     }
+    const match = res.match || null;
+    const dnaDetail = (res.profile && res.profile.dnaDetail) || null;
     this.setData({
       profile: res.profile,
       verified: !!res.verified,
       self: !!res.self,
       quota: res.quota || null,
-      consents: res.consents || { contact: 'none', asset: 'none' },
+      consents: res.consents || { contact: 'none', asset: 'none', dna: 'none' },
+      match,
+      matchView: buildMatchView(match),
+      dnaAxes: dnaDetail ? buildDnaAxes(dnaDetail.axes) : [],
       notFound: false,
       loadError: false,
     });
