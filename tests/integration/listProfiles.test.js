@@ -15,6 +15,20 @@ function profile(id, openid, createdAt, patch) {
   }, patch);
 }
 
+function asGender(p, gender) {
+  return Object.assign({}, p, { basic: Object.assign({}, p.basic, { gender }) });
+}
+
+// 深合并 basic/about 的构造器（浅合并 patch 会整块替换 basic/about）
+function customProfile(id, openid, createdAt, patch) {
+  const base = profile(id, openid, createdAt);
+  const p = patch || {};
+  return Object.assign({}, base, p, {
+    basic: Object.assign({}, base.basic, p.basic),
+    about: Object.assign({}, base.about, p.about),
+  });
+}
+
 function seed() {
   return createMockDb({
     users: {
@@ -23,7 +37,7 @@ function seed() {
       uc: { _id: 'uc', openid: 'o-c', role: 'normal', guestNo: 'J0003' },
     },
     profiles: {
-      pSelf: profile('pSelf', 'o-viewer', '2026-08-04T00:00:00Z'),
+      pSelf: asGender(profile('pSelf', 'o-viewer', '2026-08-04T00:00:00Z'), '男'),
       pB: profile('pB', 'o-b', '2026-08-03T00:00:00Z'),
       pC: profile('pC', 'o-c', '2026-08-01T00:00:00Z', { basicInit: false }), // 未完善 → 不上榜
       pD: profile('pD', 'o-d', '2026-08-02T00:00:00Z', { about: Object.assign({}, profile('x', 'x', '').about, { height: 178, education: '硕士' }) }),
@@ -166,7 +180,8 @@ describe('cloudfunctions/listProfiles', () => {
         uD: { _id: 'uD', openid: 'o-d', role: 'normal', guestNo: 'J0005' },
       },
       profiles: {
-        pViewer: profile('pViewer', 'o-viewer', '2026-08-01T00:00:00Z', {
+        pViewer: customProfile('pViewer', 'o-viewer', '2026-08-01T00:00:00Z', {
+          basic: { gender: '男' },
           tags: { hobby: ['旅行', '美食'] }, dna: Object.assign({}, DNA_FULL, { type: 'ENFP', typeLabel: '热情灵感家' }),
         }),
         pA: profile('pA', 'o-a', '2026-08-01T00:00:00Z', {
@@ -198,7 +213,8 @@ describe('cloudfunctions/listProfiles', () => {
     const db = createMockDb({
       users: { uViewer: { _id: 'uViewer', openid: 'o-viewer', role: 'normal' } },
       profiles: {
-        pViewer: profile('pViewer', 'o-viewer', '2026-08-01T00:00:00Z', {
+        pViewer: customProfile('pViewer', 'o-viewer', '2026-08-01T00:00:00Z', {
+          basic: { gender: '男' },
           tags: {}, dna: Object.assign({}, DNA_FULL, { type: 'ENFP' }),
         }),
         pA: profile('pA', 'o-a', '2026-08-01T00:00:00Z', { tags: {}, dna: Object.assign({}, DNA_FULL, { type: 'INFJ' }) }),
@@ -216,7 +232,8 @@ describe('cloudfunctions/listProfiles', () => {
     const db = createMockDb({
       users: { uViewer: { _id: 'uViewer', openid: 'o-viewer', role: 'normal' } },
       profiles: {
-        pViewer: profile('pViewer', 'o-viewer', '2026-08-01T00:00:00Z', {
+        pViewer: customProfile('pViewer', 'o-viewer', '2026-08-01T00:00:00Z', {
+          basic: { gender: '男' },
           tags: { hobby: ['旅行', '美食'] }, dna: Object.assign({}, DNA_FULL, { type: 'ENFP' }),
         }),
         pA: profile('pA', 'o-a', '2026-08-01T00:00:00Z', {
@@ -372,5 +389,248 @@ describe('cloudfunctions/listProfiles', () => {
     const last = await listProfilesByOpenid('o-viewer', {}, 6, 20, db);
     expect(last.list.map((x) => x._id)).toEqual(['p004', 'p003', 'p002', 'p001', 'p000']);
     expect(last.hasMore).toBe(false);
+  });
+
+  test('异性显示：男查看者只看到女嘉宾，女查看者只看到男嘉宾（缺性别候选排除）', async () => {
+    const db = createMockDb({
+      profiles: {
+        pViewer: asGender(profile('pViewer', 'o-viewer', '2026-08-01T00:00:00Z'), '男'),
+        pFemale: profile('pFemale', 'o-female', '2026-08-02T00:00:00Z'),
+        pMale: asGender(profile('pMale', 'o-male', '2026-08-03T00:00:00Z'), '男'),
+        pUnknown: customProfile('pUnknown', 'o-unknown', '2026-08-04T00:00:00Z', {
+          basic: { gender: '' },
+        }),
+      },
+    });
+    const maleView = await listProfilesByOpenid('o-viewer', {}, 1, 10, db);
+    expect(maleView.list.map((x) => x._id)).toEqual(['pFemale']);
+
+    const femaleDb = createMockDb({
+      profiles: {
+        pViewer: asGender(profile('pViewer', 'o-viewer', '2026-08-01T00:00:00Z'), '女'),
+        pFemale: profile('pFemale', 'o-female', '2026-08-02T00:00:00Z'),
+        pMale: asGender(profile('pMale', 'o-male', '2026-08-03T00:00:00Z'), '男'),
+      },
+    });
+    const femaleView = await listProfilesByOpenid('o-viewer', {}, 1, 10, femaleDb);
+    expect(femaleView.list.map((x) => x._id)).toEqual(['pMale']);
+  });
+
+  test('查看者性别缺失/未知或游客无资料时不做异性限制（兼容历史与游客浏览）', async () => {
+    const candidates = {
+      pFemale: profile('pFemale', 'o-female', '2026-08-02T00:00:00Z'),
+      pMale: asGender(profile('pMale', 'o-male', '2026-08-03T00:00:00Z'), '男'),
+    };
+    const missing = createMockDb({
+      profiles: Object.assign({
+        pViewer: customProfile('pViewer', 'o-viewer', '2026-08-01T00:00:00Z', { basic: { gender: '' } }),
+      }, candidates),
+    });
+    const r1 = await listProfilesByOpenid('o-viewer', {}, 1, 10, missing);
+    expect(r1.list.map((x) => x._id).sort()).toEqual(['pFemale', 'pMale']);
+
+    const unknown = createMockDb({
+      profiles: Object.assign({
+        pViewer: asGender(profile('pViewer', 'o-viewer', '2026-08-01T00:00:00Z'), '其他'),
+      }, candidates),
+    });
+    const r2 = await listProfilesByOpenid('o-viewer', {}, 1, 10, unknown);
+    expect(r2.list.map((x) => x._id).sort()).toEqual(['pFemale', 'pMale']);
+
+    const guest = createMockDb({ profiles: candidates });
+    const r3 = await listProfilesByOpenid('o-stranger', {}, 1, 10, guest);
+    expect(r3.list.map((x) => x._id).sort()).toEqual(['pFemale', 'pMale']);
+  });
+
+  test('性别过滤发生在分页前：同性别候选不占页位，hasMore 精确', async () => {
+    const profiles = {
+      pViewer: asGender(profile('pViewer', 'o-viewer', '2026-08-01T00:00:00Z'), '男'),
+    };
+    for (let i = 1; i <= 6; i += 1) {
+      const id = 'f' + i;
+      profiles[id] = profile(id, 'o-' + id, '2026-08-0' + (i + 1) + 'T00:00:00Z');
+    }
+    for (let i = 1; i <= 4; i += 1) {
+      const id = 'm' + i;
+      profiles[id] = asGender(profile(id, 'o-' + id, '2026-08-1' + i + 'T00:00:00Z'), '男');
+    }
+    const db = createMockDb({ profiles });
+    const p1 = await listProfilesByOpenid('o-viewer', {}, 1, 2, db);
+    expect(p1.list.map((x) => x._id)).toEqual(['f6', 'f5']);
+    expect(p1.hasMore).toBe(true);
+    const p2 = await listProfilesByOpenid('o-viewer', {}, 2, 2, db);
+    expect(p2.list.map((x) => x._id)).toEqual(['f4', 'f3']);
+    const p3 = await listProfilesByOpenid('o-viewer', {}, 3, 2, db);
+    expect(p3.list.map((x) => x._id)).toEqual(['f2', 'f1']);
+    expect(p3.hasMore).toBe(false);
+  });
+
+  test('年龄/身高区间边界：单端、闭区间、倒挂空集、缺字段排除', async () => {
+    const mk = (id, createdAt, opts) => customProfile(id, 'o-' + id, createdAt, opts);
+    const db = createMockDb({
+      profiles: {
+        pViewer: asGender(profile('pViewer', 'o-viewer', '2026-08-01T00:00:00Z'), '男'),
+        age25: mk('age25', '2026-08-02T00:00:00Z', { basic: { birthday: (YEAR - 25) + '-06-15' }, about: { height: 160 } }),
+        age30: mk('age30', '2026-08-03T00:00:00Z', { basic: { birthday: (YEAR - 30) + '-06-15' }, about: { height: 170 } }),
+        age35: mk('age35', '2026-08-04T00:00:00Z', { basic: { birthday: (YEAR - 35) + '-06-15' }, about: { height: 180 } }),
+        noAge: mk('noAge', '2026-08-05T00:00:00Z', { basic: { birthday: undefined }, about: { height: 170 } }),
+        noHeight: mk('noHeight', '2026-08-06T00:00:00Z', { about: { height: undefined } }),
+      },
+    });
+    // 相等边界闭区间；noAge/noHeight 只是各自缺字段，仍按另一维度参与
+    const eqAge = await listProfilesByOpenid('o-viewer', { ageMin: 30, ageMax: 30 }, 1, 10, db);
+    expect(eqAge.list.map((x) => x._id)).toEqual(['noHeight', 'age30']);
+    const maxAge = await listProfilesByOpenid('o-viewer', { ageMax: 25 }, 1, 10, db);
+    expect(maxAge.list.map((x) => x._id)).toEqual(['age25']);
+    const reversedAge = await listProfilesByOpenid('o-viewer', { ageMin: 40, ageMax: 20 }, 1, 10, db);
+    expect(reversedAge.list).toEqual([]);
+
+    const eqHeight = await listProfilesByOpenid('o-viewer', { heightMin: 170, heightMax: 180 }, 1, 10, db);
+    expect(eqHeight.list.map((x) => x._id)).toEqual(['noAge', 'age35', 'age30']);
+    const minHeight = await listProfilesByOpenid('o-viewer', { heightMin: 170 }, 1, 10, db);
+    expect(minHeight.list.map((x) => x._id)).toEqual(['noAge', 'age35', 'age30']); // 缺身高不匹配
+    const maxHeight = await listProfilesByOpenid('o-viewer', { heightMax: 170 }, 1, 10, db);
+    expect(maxHeight.list.map((x) => x._id)).toEqual(['noAge', 'age30', 'age25']); // 缺身高对上下限均不匹配
+    const reversedHeight = await listProfilesByOpenid('o-viewer', { heightMin: 190, heightMax: 150 }, 1, 10, db);
+    expect(reversedHeight.list).toEqual([]);
+  });
+
+  test('多选维度 OR 语义（组内任一匹配），并与其他维度取 AND', async () => {
+    const mk = (id, createdAt, patch) => customProfile(id, 'o-' + id, createdAt, {
+      about: patch,
+    });
+    const db = createMockDb({
+      profiles: {
+        pViewer: asGender(profile('pViewer', 'o-viewer', '2026-08-01T00:00:00Z'), '男'),
+        p1: mk('p1', '2026-08-02T00:00:00Z', { education: '本科', emotionalStatus: '单身未婚', city: '广东省 深圳市', job: '互联网/IT' }),
+        p2: mk('p2', '2026-08-03T00:00:00Z', { education: '硕士', emotionalStatus: '离异', city: '上海市 上海市', job: '金融' }),
+        p3: mk('p3', '2026-08-04T00:00:00Z', { education: '大专', emotionalStatus: '丧偶', city: '广东省 深圳市', job: '医疗' }),
+        p4: mk('p4', '2026-08-05T00:00:00Z', { education: '博士', emotionalStatus: '离异', city: '北京市 北京市', job: '金融' }),
+      },
+    });
+    const byEdu = await listProfilesByOpenid('o-viewer', { educations: ['本科', '硕士'] }, 1, 10, db);
+    expect(byEdu.list.map((x) => x._id).sort()).toEqual(['p1', 'p2']);
+    const byEmo = await listProfilesByOpenid('o-viewer', { emotionalStatuses: ['单身未婚', '离异'] }, 1, 10, db);
+    expect(byEmo.list.map((x) => x._id).sort()).toEqual(['p1', 'p2', 'p4']);
+    const byCity = await listProfilesByOpenid('o-viewer', { cities: ['上海市 上海市', '北京市 北京市'] }, 1, 10, db);
+    expect(byCity.list.map((x) => x._id).sort()).toEqual(['p2', 'p4']);
+    const byJob = await listProfilesByOpenid('o-viewer', { jobs: ['金融', '医疗'] }, 1, 10, db);
+    expect(byJob.list.map((x) => x._id).sort()).toEqual(['p2', 'p3', 'p4']);
+    const combo = await listProfilesByOpenid('o-viewer', { educations: ['本科', '硕士'], jobs: ['金融'] }, 1, 10, db);
+    expect(combo.list.map((x) => x._id)).toEqual(['p2']); // 学历∈{本科,硕士} AND 职业=金融
+    const emptyArrays = await listProfilesByOpenid('o-viewer', {
+      educations: [], emotionalStatuses: [], cities: [], jobs: [],
+    }, 1, 10, db);
+    expect(emptyArrays.list).toHaveLength(4);
+  });
+
+  test('全维度组合筛选取交集（性别+年龄+身高+四组多选+故事话题/类型）', async () => {
+    const matching = (id, openid, createdAt, overrides) => {
+      const o = overrides || {};
+      return customProfile(id, openid, createdAt, {
+        basic: Object.assign({ gender: '女', birthday: (YEAR - 30) + '-06-15' }, o.basic),
+        about: Object.assign({
+          height: 165, education: '硕士', emotionalStatus: '离异', city: '上海市 上海市', job: '金融',
+        }, o.about),
+        stories: o.stories || [{ topic: '我的周末', audioFileID: 'cloud://s.mp3' }],
+      });
+    };
+    const db = createMockDb({
+      profiles: {
+        pViewer: asGender(profile('pViewer', 'o-viewer', '2026-08-01T00:00:00Z'), '男'),
+        pTarget: matching('pTarget', 'o-target', '2026-08-02T00:00:00Z'),
+        pWrongGender: matching('pWrongGender', 'o-wg', '2026-08-03T00:00:00Z', { basic: { gender: '男' } }),
+        pWrongAge: matching('pWrongAge', 'o-wa', '2026-08-04T00:00:00Z', { basic: { birthday: (YEAR - 40) + '-06-15' } }),
+        pWrongHeight: matching('pWrongHeight', 'o-wh', '2026-08-05T00:00:00Z', { about: { height: 150 } }),
+        pWrongEdu: matching('pWrongEdu', 'o-we', '2026-08-06T00:00:00Z', { about: { education: '本科' } }),
+        pWrongEmo: matching('pWrongEmo', 'o-wemo', '2026-08-07T00:00:00Z', { about: { emotionalStatus: '单身未婚' } }),
+        pWrongCity: matching('pWrongCity', 'o-wc', '2026-08-08T00:00:00Z', { about: { city: '广东省 深圳市' } }),
+        pWrongJob: matching('pWrongJob', 'o-wj', '2026-08-09T00:00:00Z', { about: { job: '互联网/IT' } }),
+        pWrongStory: matching('pWrongStory', 'o-ws', '2026-08-10T00:00:00Z', { stories: [{ topic: '我的爱好', audioFileID: 'cloud://x.mp3' }] }),
+      },
+    });
+    const filter = {
+      ageMin: 30, ageMax: 30, heightMin: 165, heightMax: 165,
+      educations: ['硕士'], emotionalStatuses: ['离异'], cities: ['上海市 上海市'], jobs: ['金融'],
+      storyTopic: '我的周末', storyType: '生活日常',
+    };
+    const res = await listProfilesByOpenid('o-viewer', filter, 1, 10, db);
+    expect(res.list.map((x) => x._id)).toEqual(['pTarget']);
+  });
+
+  test('故事话题与故事类型同时选：须同时命中两个条件；空/未知值忽略', async () => {
+    const db = createMockDb({
+      profiles: {
+        both: profile('both', 'o-both', '2026-08-01T00:00:00Z', {
+          stories: [{ topic: '我的周末', audioFileID: 'cloud://1.mp3' }, { topic: '我的爱好', audioFileID: 'cloud://2.mp3' }],
+        }),
+        onlyTopic: profile('onlyTopic', 'o-t', '2026-08-02T00:00:00Z', {
+          stories: [{ topic: '我的周末', audioFileID: 'cloud://3.mp3' }],
+        }),
+      },
+    });
+    const bothMatch = await listProfilesByOpenid('o-viewer', {
+      storyTopic: '我的周末', storyType: '兴趣爱好',
+    }, 1, 10, db);
+    expect(bothMatch.list.map((x) => x._id)).toEqual(['both']);
+    const ignored = await listProfilesByOpenid('o-viewer', {
+      storyTopic: '', storyType: '',
+    }, 1, 10, db);
+    expect(ignored.list.map((x) => x._id)).toEqual(['onlyTopic', 'both']);
+  });
+
+  test('筛选后分页：hasMore 按过滤后候选计算，跨页不重不漏', async () => {
+    const db = createMockDb({
+      profiles: {
+        p1: profile('p1', 'o-1', '2026-08-01T00:00:00Z', { about: Object.assign({}, profile('x', 'x', '').about, { education: '本科' }) }),
+        p2: profile('p2', 'o-2', '2026-08-02T00:00:00Z', { about: Object.assign({}, profile('x', 'x', '').about, { education: '硕士' }) }),
+        p3: profile('p3', 'o-3', '2026-08-03T00:00:00Z', { about: Object.assign({}, profile('x', 'x', '').about, { education: '本科' }) }),
+        p4: profile('p4', 'o-4', '2026-08-04T00:00:00Z', { about: Object.assign({}, profile('x', 'x', '').about, { education: '硕士' }) }),
+        p5: profile('p5', 'o-5', '2026-08-05T00:00:00Z', { about: Object.assign({}, profile('x', 'x', '').about, { education: '本科' }) }),
+      },
+    });
+    const p1 = await listProfilesByOpenid('o-viewer', { educations: ['本科'] }, 1, 2, db);
+    expect(p1.list.map((x) => x._id)).toEqual(['p5', 'p3']);
+    expect(p1.hasMore).toBe(true);
+    const p2 = await listProfilesByOpenid('o-viewer', { educations: ['本科'] }, 2, 2, db);
+    expect(p2.list.map((x) => x._id)).toEqual(['p1']);
+    expect(p2.hasMore).toBe(false);
+  });
+
+  test('异常筛选入参容错：null/undefined/NaN/Infinity/空数组/非字符串故事值均忽略且不抛错', async () => {
+    const db = seed();
+    const baseline = await listProfilesByOpenid('o-viewer', {}, 1, 10, db);
+    const expected = baseline.list.map((x) => x._id);
+    for (const filter of [
+      null, undefined,
+      { ageMin: NaN, ageMax: Infinity, heightMin: -Infinity, heightMax: NaN },
+      { educations: [], emotionalStatuses: [], cities: [], jobs: [] },
+      { storyTopic: 123, storyType: ['兴趣爱好'] },
+    ]) {
+      const res = await listProfilesByOpenid('o-viewer', filter, 1, 10, db);
+      expect(res.error).toBeUndefined();
+      expect(res.list.map((x) => x._id)).toEqual(expected);
+    }
+  });
+
+  test('筛选与无感排除组合：已无感嘉宾即使命中筛选也不出现且不占页位', async () => {
+    const initial = {
+      profiles: {
+        p1: profile('p1', 'o-1', '2026-08-01T00:00:00Z'),
+        p2: profile('p2', 'o-2', '2026-08-02T00:00:00Z'),
+        p3: profile('p3', 'o-3', '2026-08-03T00:00:00Z'),
+      },
+      users: {},
+      interactions: {
+        i1: {
+          _id: 'i1', fromOpenid: 'o-viewer', targetId: 'p3', targetOpenid: 'o-3',
+          type: 'pass', createdAt: '2026-08-01T00:00:00Z', updatedAt: '2026-08-01T00:00:00Z',
+        },
+      },
+    };
+    const db = createMockDb(initial);
+    const page1 = await listProfilesByOpenid('o-viewer', { educations: ['本科'] }, 1, 2, db);
+    expect(page1.list.map((x) => x._id)).toEqual(['p2', 'p1']);
+    expect(page1.hasMore).toBe(false); // p3 被无感排除后仅剩 2 条
   });
 });

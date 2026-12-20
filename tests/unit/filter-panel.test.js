@@ -205,4 +205,119 @@ describe('components/filter-panel', () => {
     comp.detach();
     comp2.detach();
   });
+
+  test('区间边界：单端只输出已选端；相等不交换；倒挂仅交换对应区间', () => {
+    const comp = render();
+    const spy = jest.fn();
+    comp.instance.triggerEvent = spy;
+
+    // 仅年龄下限
+    comp.instance.onTapRange({ currentTarget: { dataset: { field: 'ageMin' } } });
+    comp.instance.onRangeConfirm({ detail: { value: [18] } });
+    comp.instance.onApply();
+    expect(spy).toHaveBeenLastCalledWith('change', { filter: { ageMin: 18 } });
+
+    // 仅身高上限
+    comp.instance.onTapRange({ currentTarget: { dataset: { field: 'heightMax' } } });
+    comp.instance.onRangeConfirm({ detail: { value: [210] } });
+    comp.instance.onApply();
+    expect(spy).toHaveBeenLastCalledWith('change', { filter: { ageMin: 18, heightMax: 210 } });
+
+    // 相等边界不交换
+    comp.instance.onTapRange({ currentTarget: { dataset: { field: 'ageMax' } } });
+    comp.instance.onRangeConfirm({ detail: { value: [18] } });
+    comp.instance.onTapRange({ currentTarget: { dataset: { field: 'heightMin' } } });
+    comp.instance.onRangeConfirm({ detail: { value: [210] } });
+    comp.instance.onApply();
+    expect(spy).toHaveBeenLastCalledWith('change', {
+      filter: { ageMin: 18, ageMax: 18, heightMin: 210, heightMax: 210 },
+    });
+
+    // 仅身高倒挂 → 交换身高；年龄区间保持原样
+    comp.instance.onReset();
+    comp.instance.onTapRange({ currentTarget: { dataset: { field: 'ageMin' } } });
+    comp.instance.onRangeConfirm({ detail: { value: [25] } });
+    comp.instance.onTapRange({ currentTarget: { dataset: { field: 'heightMin' } } });
+    comp.instance.onRangeConfirm({ detail: { value: [200] } });
+    comp.instance.onTapRange({ currentTarget: { dataset: { field: 'heightMax' } } });
+    comp.instance.onRangeConfirm({ detail: { value: [160] } });
+    comp.instance.onApply();
+    expect(spy).toHaveBeenLastCalledWith('change', {
+      filter: { ageMin: 25, heightMin: 160, heightMax: 200 },
+    });
+    comp.detach();
+  });
+
+  test('全维度组合：选择状态全部映射为 filter，重置清空数据与 chip 选中态', () => {
+    const comp = render();
+    const spy = jest.fn();
+    comp.instance.triggerEvent = spy;
+    comp.instance.onToggleSelect({ currentTarget: { dataset: { group: 'selEducations', item: '本科' } } });
+    comp.instance.onToggleSelect({ currentTarget: { dataset: { group: 'selEmotionalStatuses', item: '离异' } } });
+    comp.instance.onToggleSelect({ currentTarget: { dataset: { group: 'selJobs', item: '金融' } } });
+    comp.instance.onToggleSelect({ currentTarget: { dataset: { group: 'selJobs', item: '医疗健康' } } });
+    comp.instance.onToggleSelect({ currentTarget: { dataset: { group: 'selJobs', item: '金融' } } }); // 再点取消
+    comp.instance.onRegionConfirm({ detail: { value: ['广东省', '深圳市'] } });
+    comp.instance.onTapRange({ currentTarget: { dataset: { field: 'ageMin' } } });
+    comp.instance.onRangeConfirm({ detail: { value: [25] } });
+    comp.instance.onTapRange({ currentTarget: { dataset: { field: 'ageMax' } } });
+    comp.instance.onRangeConfirm({ detail: { value: [35] } });
+    comp.instance.onTapRange({ currentTarget: { dataset: { field: 'heightMin' } } });
+    comp.instance.onRangeConfirm({ detail: { value: [160] } });
+    comp.instance.onTapRange({ currentTarget: { dataset: { field: 'heightMax' } } });
+    comp.instance.onRangeConfirm({ detail: { value: [180] } });
+    comp.instance.onTapRange({ currentTarget: { dataset: { field: 'storyTopic' } } });
+    comp.instance.onRangeConfirm({ detail: { value: ['我的周末'] } });
+    comp.instance.onTapRange({ currentTarget: { dataset: { field: 'storyType' } } });
+    comp.instance.onRangeConfirm({ detail: { value: ['兴趣爱好'] } });
+    comp.instance.onApply();
+    expect(spy).toHaveBeenLastCalledWith('change', {
+      filter: {
+        ageMin: 25, ageMax: 35, heightMin: 160, heightMax: 180,
+        educations: ['本科'], emotionalStatuses: ['离异'], jobs: ['医疗健康'],
+        cities: ['广东省 深圳市'], storyTopic: '我的周末', storyType: '兴趣爱好',
+      },
+    });
+
+    comp.instance.onReset();
+    expect(comp.data).toMatchObject({
+      selAgeMin: '不限', selAgeMax: '不限', selHeightMin: '不限', selHeightMax: '不限',
+      selEducations: [], selEmotionalStatuses: [], selJobs: [], selCities: [],
+      selStoryTopic: '', selStoryType: '', pickerVisible: false, regionVisible: false,
+    });
+    expect(comp.data.chipGroups.every((g) => g.items.every((i) => !i.on))).toBe(true);
+    expect(spy).toHaveBeenLastCalledWith('change', { filter: {} });
+    comp.detach();
+  });
+
+  test('控件事件边界：未知 field 忽略、空确认保留原值、缺城市不追加、遮罩关闭同步 visible', () => {
+    const comp = render();
+    // 未知 field 不打开 picker
+    comp.instance.onTapRange({ currentTarget: { dataset: { field: 'unknown' } } });
+    expect(comp.data.pickerVisible).toBe(false);
+
+    // 已有值时确认空数组 → 保留旧值并关闭
+    comp.instance.onTapRange({ currentTarget: { dataset: { field: 'ageMax' } } });
+    comp.instance.onRangeConfirm({ detail: { value: [30] } });
+    comp.instance.onTapRange({ currentTarget: { dataset: { field: 'ageMax' } } });
+    comp.instance.onRangeConfirm({ detail: { value: [] } });
+    expect(comp.data.selAgeMax).toBe(30);
+    expect(comp.data.pickerVisible).toBe(false);
+
+    // 缺城市 / 缺省份不追加
+    comp.instance.onRegionConfirm({ detail: { value: ['广东省'] } });
+    comp.instance.onRegionConfirm({ detail: { value: [] } });
+    expect(comp.data.selCities).toEqual([]);
+
+    // 外部遮罩关闭
+    comp.instance.onPickerVisibleChange({ detail: { visible: true } });
+    expect(comp.data.pickerVisible).toBe(true);
+    comp.instance.onPickerVisibleChange({ detail: {} });
+    expect(comp.data.pickerVisible).toBe(false);
+    comp.instance.onRegionVisibleChange({ detail: { visible: true } });
+    expect(comp.data.regionVisible).toBe(true);
+    comp.instance.onRegionVisibleChange({ detail: {} });
+    expect(comp.data.regionVisible).toBe(false);
+    comp.detach();
+  });
 });

@@ -1,4 +1,4 @@
-// listProfiles 云函数 —— 「遇见」列表：筛选 + 匹配度加权排序 + 分页 + 脱敏 CardVO
+// listProfiles 云函数 —— 「遇见」列表：异性显示 + 筛选 + 匹配度加权排序 + 分页 + 脱敏 CardVO
 // 入参 { filter, page, pageSize }；filter 含既有标量维度 + storyTopic/storyType。
 // 流程：DB where/orderBy 按 1000/批 skip 分批取全量候选 → 内存过滤（下架/无感/故事）→ 匹配度 → 排序 → 内存切页。
 // 排序：有 matchScore 在前按 score 降序；无分在后；同分按 createdAt 降序（缺省回退 users.createdAt）→ _id 升序稳定。
@@ -152,11 +152,20 @@ function toCardVO(p, role) {
   };
 }
 
-function buildWhere(db, filter, viewerOpenid) {
+function oppositeGenderOf(viewer) {
+  const g = viewer && viewer.basic && viewer.basic.gender;
+  if (g === '男') return '女';
+  if (g === '女') return '男';
+  return '';
+}
+
+function buildWhere(db, filter, viewerOpenid, oppositeGender) {
   const _ = db.command;
   const f = filter || {};
   const where = { basicInit: true, openid: _.neq(viewerOpenid) };
   const year = new Date().getFullYear();
+  // 异性显示：仅当查看者资料有男/女性别时限制；游客/历史缺性别资料不限制
+  if (oppositeGender) where['basic.gender'] = oppositeGender;
 
   if (Number.isFinite(f.ageMin) || Number.isFinite(f.ageMax)) {
     let cmd = null;
@@ -220,20 +229,21 @@ async function listProfilesByOpenid(openid, filter, page, pageSize, db) {
     .skip(offset).limit(limit));
   const passedIds = new Set(passedRows.map((d) => d.targetId));
 
+  let viewer = null;
+  if (openid) {
+    const mine = await db.collection('profiles').where({ openid }).get();
+    viewer = mine.data[0] || null;
+  }
+  const oppositeGender = oppositeGenderOf(viewer);
+
   const allCandidates = await fetchAllByPage((offset, limit) => db.collection('profiles')
-    .where(buildWhere(db, f, openid))
+    .where(buildWhere(db, f, openid, oppositeGender))
     .orderBy('createdAt', 'desc')
     .skip(offset).limit(limit));
 
   const candidates = allCandidates.filter(
     (r) => r.listed !== false && !passedIds.has(r._id) && matchStoryFilter(r, f)
   );
-
-  let viewer = null;
-  if (openid) {
-    const mine = await db.collection('profiles').where({ openid }).get();
-    viewer = mine.data[0] || null;
-  }
 
   // createdAt 缺失回退 users.createdAt（P3 遗留）；openid 去重后分批 in 查询并显式 limit
   const missing = Array.from(new Set(
