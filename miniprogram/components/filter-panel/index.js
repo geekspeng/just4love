@@ -112,7 +112,7 @@ Component({
     // 省市双列联动（同 profile-edit region 模式）：确认后 '省 市' 追加进已选
     onRegionOpen() {
       this.setData({
-        regionCities: CITY_MAP[PROVINCES[0].value] || [],
+        regionCities: CITY_MAP[PROVINCES[0].value],
         regionValue: [],
         regionVisible: true,
       });

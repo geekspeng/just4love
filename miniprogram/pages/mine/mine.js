@@ -107,7 +107,7 @@ Page({
     wx.showToast({ title: '登录中…', icon: 'none' });
     ensureLogin().then((u) => {
       if (u) {
-        this.setData({ user: u });
+        this.setData({ user: u, menuGroups: buildMenuGroups(u.role), menus: buildMenus(u.role) });
       } else {
         wx.showToast({ title: '登录失败，请检查云环境配置', icon: 'none' });
       }

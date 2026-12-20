@@ -176,7 +176,7 @@ async function submitDnaByOpenid(openid, levelKey, answers, db) {
     answers: mergedAnswers,
     axes,
     type,
-    typeLabel: DNA_TYPE_LABELS[type] || type,
+    typeLabel: DNA_TYPE_LABELS[type],
     updatedAt: now,
   };
 

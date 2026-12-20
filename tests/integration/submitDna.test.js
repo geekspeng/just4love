@@ -109,3 +109,59 @@ describe('cloudfunctions/submitDna', () => {
     expect(all.data[0].dna.type).toBe('INFP');
   });
 });
+
+describe('submitDna 额外边界', () => {
+  test('answers 为 null/字符串/数组 → invalid answers', async () => {
+    for (const answers of [null, 'A', ['A']]) {
+      expect(await submitDnaByOpenid('o-a', 'basic', answers, seed(true)))
+        .toEqual({ error: 'invalid answers' });
+    }
+  });
+
+  test('缺题但键数量相同（用额外键顶替）→ invalid answers', async () => {
+    const answers = answersFor('basic', 'A');
+    delete answers['basic-q1'];
+    answers.extra = 'A';
+    expect(await submitDnaByOpenid('o-a', 'basic', answers, seed(true)))
+      .toEqual({ error: 'invalid answers' });
+  });
+
+  test('题目缺 options 时按空选项处理 → invalid answers', async () => {
+    const db = createMockDb({
+      users: { u1: { _id: 'u1', openid: 'o-a' } },
+      config: {
+        dnaQuestions: {
+          _id: 'dnaQuestions',
+          levels: [{ key: 'basic', questions: [{ id: 'q1', text: '题1' }] }],
+        },
+      },
+    });
+    expect(await submitDnaByOpenid('o-a', 'basic', { q1: 'A' }, db))
+      .toEqual({ error: 'invalid answers' });
+  });
+
+  test('题库缺 version 时默认 1，且非标准精简题库可正常计分', async () => {
+    const db = createMockDb({
+      users: { u1: { _id: 'u1', openid: 'o-a' } },
+      config: {
+        dnaQuestions: {
+          _id: 'dnaQuestions',
+          levels: [{
+            key: 'basic',
+            questions: [{
+              id: 'q1', text: '题1',
+              options: [
+                { value: 'A', label: '是', axis: 'EI', pole: 'E' },
+                { value: 'B', label: '否', axis: 'EI', pole: 'I' },
+              ],
+            }],
+          }],
+        },
+      },
+    });
+    const res = await submitDnaByOpenid('o-a', 'basic', { q1: 'A' }, db);
+    expect(res.dna.version).toBe(1);
+    expect(res.dna.type).toBe('ESTJ');
+    expect(res.dna.typeLabel).toBe('高效组织者');
+  });
+});

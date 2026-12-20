@@ -44,7 +44,7 @@ function sanitizePatch(patch, existing) {
 
   if (patch.basic !== undefined) {
     const b = patch.basic;
-    if (!b || typeof b !== 'object') return { error: 'invalid basic' };
+    if (!b || typeof b !== 'object' || Array.isArray(b)) return { error: 'invalid basic' };
     const nb = {};
     for (const key of Object.keys(b)) {
       if (BASIC_KEYS.indexOf(key) < 0) continue; // 未知键静默剔除
@@ -59,7 +59,7 @@ function sanitizePatch(patch, existing) {
 
   if (patch.about !== undefined) {
     const a = patch.about;
-    if (!a || typeof a !== 'object') return { error: 'invalid about' };
+    if (!a || typeof a !== 'object' || Array.isArray(a)) return { error: 'invalid about' };
     const na = {};
     for (const key of ABOUT_KEYS) {
       if (!(key in a)) continue;
@@ -82,12 +82,12 @@ function sanitizePatch(patch, existing) {
 
   if (patch.privacy !== undefined) {
     const pr = patch.privacy;
-    if (!pr || typeof pr !== 'object') return { error: 'invalid privacy' };
+    if (!pr || typeof pr !== 'object' || Array.isArray(pr)) return { error: 'invalid privacy' };
     const np = {};
     for (const section of Object.keys(PRIVACY_KEYS)) {
       if (pr[section] === undefined) continue;
       const obj = pr[section] || {};
-      if (typeof obj !== 'object') return { error: 'invalid privacy' };
+      if (typeof obj !== 'object' || Array.isArray(obj)) return { error: 'invalid privacy' };
       const clean = {};
       for (const k of PRIVACY_KEYS[section]) {
         if (k in obj) {
@@ -128,7 +128,7 @@ function sanitizePatch(patch, existing) {
 
   if (patch.tags !== undefined) {
     const tg = patch.tags;
-    if (!tg || typeof tg !== 'object') return { error: 'invalid tags' };
+    if (!tg || typeof tg !== 'object' || Array.isArray(tg)) return { error: 'invalid tags' };
     const nt = {};
     for (const k of Object.keys(tg)) {
       if (TAG_KEYS.indexOf(k) < 0) return { error: 'invalid tags key: ' + k };

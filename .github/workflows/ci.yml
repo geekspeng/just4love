@@ -27,14 +27,14 @@ jobs:
       - name: 类型检查（E2E TypeScript）
         run: npx tsc --noEmit -p tsconfig.json
 
-      - name: 运行测试
-        run: npm test
+      - name: 运行测试（含 100% 覆盖率门禁）
+        run: npm run test:coverage
 
       - name: 上传覆盖率
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: coverage
-          path: coverage/
+          path: tests/coverage/
           if-no-files-found: ignore
           retention-days: 7

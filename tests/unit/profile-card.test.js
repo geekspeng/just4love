@@ -444,3 +444,230 @@ describe('components/profile-card 紧凑列表模式', () => {
     comp.detach();
   });
 });
+
+describe('components/profile-card 边界与异常分支', () => {
+  const STORY_PROFILE = {
+    basic: { guestNo: 'J1', nickname: '甲' },
+    about: {},
+    album: [{ category: '日常', fileID: 'cloud://1.jpg' }],
+    stories: [
+      { topic: '无语音' },
+      { topic: '有语音', audioFileID: 'cloud://s1.mp3' },
+    ],
+  };
+
+  function audioFactory(extra) {
+    return Object.assign({
+      src: '', play: jest.fn(), stop: jest.fn(), destroy: jest.fn(),
+      onEnded: jest.fn(), onError: jest.fn(),
+    }, extra || {});
+  }
+
+  beforeEach(() => {
+    wx.cloud.getTempFileURL = jest.fn((opts) => {
+      const res = { fileList: opts.fileList.map((id) => ({ fileID: id, tempFileURL: 'https://cdn/' + id })) };
+      if (opts.success) opts.success(res);
+      return Promise.resolve(res);
+    });
+    wx.cloud.downloadFile = jest.fn();
+    wx.previewImage.mockClear();
+    wx.showToast.mockClear();
+  });
+
+  test('profile 观察器收到 null 时忽略', () => {
+    const comp = render({ profile: null });
+    expect(comp.data.infoRows).toEqual([]);
+    comp.detach();
+  });
+
+  test('onTap / onPass 触发事件', () => {
+    const comp = render({ profile: FULL });
+    const spy = jest.fn();
+    comp.instance.triggerEvent = spy;
+    comp.instance.onTap();
+    expect(spy).toHaveBeenCalledWith('tap', { profile: FULL });
+    comp.instance.onPass();
+    expect(spy).toHaveBeenCalledWith('pass', { profile: FULL });
+    comp.detach();
+  });
+
+  test('无效故事/无语音、wx 或音频能力缺失时直接返回', async () => {
+    const comp = render({ profile: STORY_PROFILE });
+    await comp.instance.onPlayStory({ currentTarget: { dataset: { index: 0 } } });
+    await comp.instance.onPlayStory({ currentTarget: { dataset: { index: 99 } } });
+    expect(comp.data.playingIndex).toBe(-1);
+
+    const originalCreate = wx.createInnerAudioContext;
+    wx.createInnerAudioContext = undefined;
+    expect(await comp.instance.onPlayStory({ currentTarget: { dataset: { index: 1 } } })).toBeUndefined();
+    wx.createInnerAudioContext = originalCreate;
+
+    const originalWx = global.wx;
+    delete global.wx;
+    expect(await comp.instance.onPlayStory({ currentTarget: { dataset: { index: 1 } } })).toBeUndefined();
+    global.wx = originalWx;
+    comp.detach();
+  });
+
+  test('音频 context 缺少 onEnded/onError 时仍能播放', async () => {
+    const audio = { src: '', play: jest.fn(), stop: jest.fn(), destroy: jest.fn() };
+    wx.createInnerAudioContext = jest.fn(() => audio);
+    const comp = render({ profile: STORY_PROFILE });
+    await comp.instance.onPlayStory({ currentTarget: { dataset: { index: 1 } } });
+    expect(audio.play).toHaveBeenCalledTimes(1);
+    expect(audio.src).toBe('https://cdn/cloud://s1.mp3');
+    comp.detach();
+  });
+
+  test('旧音频 ended/error 回调在替换后忽略（防止复位错实例）', async () => {
+    const audio = audioFactory();
+    audio.onEnded.mockImplementation((cb) => { audio.ended = cb; });
+    audio.onError.mockImplementation((cb) => { audio.error = cb; });
+    wx.createInnerAudioContext = jest.fn(() => audio);
+    const comp = render({ profile: STORY_PROFILE });
+    await comp.instance.onPlayStory({ currentTarget: { dataset: { index: 1 } } });
+    expect(comp.data.playingIndex).toBe(1);
+    comp.instance._audio = { other: true };
+    audio.ended();
+    audio.error();
+    expect(comp.data.playingIndex).toBe(1);
+    expect(wx.showToast).not.toHaveBeenCalled();
+    comp.detach();
+  });
+
+  test('解析语音地址期间被切歌/停止，旧结果与异常均丢弃', async () => {
+    let resolveUrl;
+    const pending = new Promise((r) => { resolveUrl = r; });
+    wx.cloud.getTempFileURL = jest.fn(() => pending);
+    const audio = audioFactory();
+    wx.createInnerAudioContext = jest.fn(() => audio);
+    const comp = render({ profile: STORY_PROFILE });
+
+    const p1 = comp.instance.onPlayStory({ currentTarget: { dataset: { index: 1 } } });
+    comp.instance.onPlayStory({ currentTarget: { dataset: { index: 1 } } }); // 再次点击 -> stopPlayback 使 token 失效
+    resolveUrl({ fileList: [{ tempFileURL: 'https://late' }] });
+    await p1;
+    expect(audio.play).not.toHaveBeenCalled();
+    comp.detach();
+  });
+
+  test('云地址失败回退下载也失败时提示播放失败', async () => {
+    wx.cloud.getTempFileURL = jest.fn((opts) => { if (opts.fail) opts.fail(new Error('x')); return Promise.reject(new Error('x')); });
+    wx.cloud.downloadFile = jest.fn((opts) => { if (opts.fail) opts.fail(new Error('y')); return Promise.reject(new Error('y')); });
+    const create = jest.fn();
+    wx.createInnerAudioContext = create;
+    const comp = render({ profile: STORY_PROFILE });
+    await comp.instance.onPlayStory({ currentTarget: { dataset: { index: 1 } } });
+    expect(create).not.toHaveBeenCalled();
+    expect(comp.data.playingIndex).toBe(-1);
+    expect(wx.showToast).toHaveBeenCalledWith({ title: '语音播放失败，请稍后再试', icon: 'none' });
+    comp.detach();
+  });
+
+  test('播放阶段抛错进入 catch 并复位状态', async () => {
+    wx.createInnerAudioContext = jest.fn(() => { throw new Error('ctx broken'); });
+    const comp = render({ profile: STORY_PROFILE });
+    await comp.instance.onPlayStory({ currentTarget: { dataset: { index: 1 } } });
+    expect(comp.data.playingIndex).toBe(-1);
+    expect(wx.showToast).toHaveBeenCalledWith({ title: '语音播放失败，请稍后再试', icon: 'none' });
+    comp.detach();
+  });
+
+  test('无音频 context 时停止播放、failPlayback 在 wx 缺失/无 showToast 时不报错', () => {
+    const comp = render({ profile: STORY_PROFILE });
+    comp.instance.stopPlayback();
+    expect(comp.data.playingIndex).toBe(-1);
+
+    const originalWx = global.wx;
+    delete global.wx;
+    comp.instance.failPlayback();
+    expect(comp.data.playingIndex).toBe(-1);
+    global.wx = {};
+    comp.instance.failPlayback();
+    global.wx = originalWx;
+    comp.detach();
+  });
+
+  test('解析失败回调晚到且 token 已失效时忽略（不提示失败）', async () => {
+    let rejectUrl;
+    const pending = new Promise((_, rej) => { rejectUrl = rej; });
+    wx.cloud.getTempFileURL = jest.fn(() => pending);
+    wx.cloud.downloadFile = jest.fn((opts) => {
+      if (opts.fail) opts.fail(new Error('y'));
+      return Promise.reject(new Error('y'));
+    });
+    const audio = audioFactory();
+    wx.createInnerAudioContext = jest.fn(() => audio);
+    const comp = render({ profile: STORY_PROFILE });
+
+    const p = comp.instance.onPlayStory({ currentTarget: { dataset: { index: 1 } } });
+    comp.instance.onPlayStory({ currentTarget: { dataset: { index: 1 } } }); // 停止播放使 token 失效
+    rejectUrl(new Error('late'));
+    await p;
+    expect(wx.showToast).not.toHaveBeenCalled();
+    comp.detach();
+  });
+
+  test('解析阶段同步异常被拒绝：token 有效时提示失败，已失效时安静忽略', async () => {
+    const brokenThenable = () => ({ get then() { throw new Error('then broken'); } });
+    wx.cloud.getTempFileURL = jest.fn(brokenThenable);
+    wx.createInnerAudioContext = jest.fn(() => audioFactory());
+    const comp = render({ profile: STORY_PROFILE });
+    await comp.instance.onPlayStory({ currentTarget: { dataset: { index: 1 } } });
+    expect(comp.data.playingIndex).toBe(-1);
+    expect(wx.showToast).toHaveBeenCalledWith({ title: '语音播放失败，请稍后再试', icon: 'none' });
+
+    wx.showToast.mockClear();
+    comp.data.playingIndex = -1;
+    const p = comp.instance.onPlayStory({ currentTarget: { dataset: { index: 1 } } });
+    comp.instance.onPlayStory({ currentTarget: { dataset: { index: 1 } } });
+    await p;
+    expect(wx.showToast).not.toHaveBeenCalled();
+    comp.detach();
+  });
+
+  test('切换卡片抢占播放时，旧卡片尚未创建音频上下文也安全复位', async () => {
+    const resolvers = [];
+    wx.cloud.getTempFileURL = jest.fn(() => new Promise((r) => { resolvers.push(r); }));
+    const audio = audioFactory();
+    wx.createInnerAudioContext = jest.fn(() => audio);
+    const compA = render({ profile: STORY_PROFILE });
+    const compB = render({ profile: STORY_PROFILE });
+
+    const pA = compA.instance.onPlayStory({ currentTarget: { dataset: { index: 1 } } });
+    expect(compA.instance._audio).toBeFalsy();
+    const pB = compB.instance.onPlayStory({ currentTarget: { dataset: { index: 1 } } });
+    expect(compA.data.playingIndex).toBe(-1);
+    resolvers.forEach((r) => r({ fileList: [{ tempFileURL: 'https://s1' }] }));
+    await pA;
+    await pB;
+    compA.detach();
+    compB.detach();
+  });
+
+  test('资料缺省字段构建展示视图：空对象/无昵称/未知 DNA 等级与缺失类型标签', () => {
+    const empty = render({ profile: {} });
+    expect(empty.data.infoRows).toEqual([]);
+    expect(empty.data.compactView.nickname).toBe('未命名');
+    expect(empty.data.compactView.tags).toEqual([]);
+    empty.detach();
+
+    const guest = render({
+      profile: { basic: { guestNo: 'J7', gender: '男' }, dna: { level: 9, type: 'INTJ' } },
+    });
+    expect(guest.data.compactView.nickname).toBe('J7');
+    expect(guest.data.dnaView).toEqual({ levelText: '', type: 'INTJ', typeLabel: '' });
+    guest.detach();
+  });
+
+  test('无 wx.previewImage 时相册预览安全跳过', () => {
+    const originalWx = global.wx;
+    delete global.wx;
+    const comp = render({ profile: FULL });
+    expect(() => comp.instance.onPreviewAlbum({ currentTarget: { dataset: { index: 0 } } })).not.toThrow();
+    global.wx = { previewImage: undefined };
+    expect(() => comp.instance.onPreviewAlbum({ currentTarget: { dataset: { index: 0 } } })).not.toThrow();
+    global.wx = originalWx;
+    comp.detach();
+  });
+});

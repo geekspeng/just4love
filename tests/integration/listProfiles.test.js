@@ -634,3 +634,82 @@ describe('cloudfunctions/listProfiles', () => {
     expect(page1.hasMore).toBe(false); // p3 被无感排除后仅剩 2 条
   });
 });
+
+describe('listProfiles 额外边界', () => {
+  test('候选缺省字段按空对象/空数组返回；空 openid 跳过查看者资料查询', async () => {
+    const db = createMockDb({
+      profiles: {
+        pBare: { _id: 'pBare', openid: 'o-bare', basicInit: true, createdAt: '2026-08-01T00:00:00Z' },
+      },
+    });
+    const res = await listProfilesByOpenid('o-stranger', {}, 1, 10, db);
+    expect(res.list).toEqual([{
+      _id: 'pBare', basic: {}, about: {}, album: [], stories: [], tags: {},
+      verified: false, dna: null, matchScore: null,
+    }]);
+    const emptyOpenid = await listProfilesByOpenid('', {}, 1, 10, db);
+    expect(emptyOpenid.list.map((x) => x._id)).toEqual(['pBare']);
+  });
+
+  test('createAt 与 users.createdAt 均缺失时回退空串参与排序', async () => {
+    const db = createMockDb({
+      profiles: {
+        pNoTs: profile('pNoTs', 'o-missing', undefined, { createdAt: undefined }),
+        pHas: profile('pHas', 'o-has', '2026-08-02T00:00:00Z'),
+      },
+    });
+    const res = await listProfilesByOpenid('o-stranger', {}, 1, 10, db);
+    expect(res.list.map((x) => x._id)).toEqual(['pHas', 'pNoTs']);
+  });
+
+  test('分批查询返回 null 时按空数组兜底', async () => {
+    const db = seed();
+    const orig = db.collection.bind(db);
+    db.collection = (name) => {
+      if (name === 'interactions') {
+        return {
+          where: () => ({
+            orderBy: () => ({
+              skip: () => ({ limit: () => ({ get: async () => null }) }),
+            }),
+          }),
+        };
+      }
+      return orig(name);
+    };
+    const res = await listProfilesByOpenid('o-viewer', {}, 1, 10, db);
+    expect(res.list.map((x) => x._id)).toEqual(['pE', 'pB', 'pD']);
+  });
+
+  test('排序比较器：无分候选（a=null）排在有分候选之后', async () => {
+    const db = createMockDb({
+      users: { uViewer: { _id: 'uViewer', openid: 'o-viewer', role: 'normal' } },
+      profiles: {
+        pViewer: customProfile('pViewer', 'o-viewer', '2026-08-01T00:00:00Z', {
+          basic: { gender: '男' },
+          tags: {},
+          dna: Object.assign({}, DNA_FULL, { type: 'ENFP' }),
+        }),
+        // pScore 较新排前面，排序比较器会以 (pNull=null分, pScore=有分) 调用
+        pNull: profile('pNull', 'o-null', '2026-08-01T00:00:00Z', { tags: {} }),
+        pScore: profile('pScore', 'o-score', '2026-08-09T00:00:00Z', {
+          tags: {}, dna: Object.assign({}, DNA_FULL, { type: 'INFJ' }),
+        }),
+      },
+    });
+    const res = await listProfilesByOpenid('o-viewer', {}, 1, 10, db);
+    expect(res.list.map((x) => x._id)).toEqual(['pScore', 'pNull']);
+    expect(res.list.map((x) => x.matchScore)).toEqual([96, null]);
+  });
+
+  test('同 createdAt 按 _id 升序（两种输入顺序均正确）', async () => {
+    for (const insertion of [['pB', 'pA'], ['pA', 'pB']]) {
+      const profiles = {};
+      for (const id of insertion) {
+        profiles[id] = profile(id, 'o-' + id, '2026-08-03T00:00:00Z', { tags: {} });
+      }
+      const res = await listProfilesByOpenid('o-stranger', {}, 1, 10, createMockDb({ profiles }));
+      expect(res.list.map((x) => x._id)).toEqual(['pA', 'pB']);
+    }
+  });
+});

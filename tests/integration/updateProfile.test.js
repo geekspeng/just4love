@@ -141,3 +141,116 @@ describe('cloudfunctions/updateProfile', () => {
     expect(res.error).toBe('invalid patch key: dna');
   });
 });
+
+describe('updateProfile 边界校验', () => {
+  test('patch 非对象或数组拒绝；既有资料缺 basic 时合并仍可用', async () => {
+    const db = createMockDb({
+      users: { u1: { _id: 'u1', openid: 'o1', role: 'normal' } },
+      profiles: { p1: { _id: 'p1', openid: 'o1', userId: 'u1', basicInit: false } },
+    });
+    for (const patch of [null, 'x', []]) {
+      expect((await updateProfileByOpenid('o1', patch, db)).error).toBe('invalid patch');
+    }
+    const ok = await updateProfileByOpenid('o1', { about: { city: '深圳市' } }, db);
+    expect(ok.error).toBeUndefined();
+    expect(ok.profile.about.city).toBe('深圳市');
+  });
+
+  test('basic：null/字符串/数组拒绝；未知键剔除；非字符串字段拒绝', async () => {
+    const db = createMockDb();
+    await loginWithOpenid('openid-a', db);
+    for (const basic of [null, 'x', []]) {
+      expect((await updateProfileByOpenid('openid-a', { basic }, db)).error).toBe('invalid basic');
+    }
+    const unknown = await updateProfileByOpenid('openid-a', { basic: { foo: 'bar' } }, db);
+    expect(unknown.error).toBeUndefined();
+    expect(unknown.profile.basic).toEqual({});
+    expect((await updateProfileByOpenid('openid-a', { basic: { nickname: 123 } }, db)).error)
+      .toBe('invalid basic.nickname');
+  });
+
+  test('about：null/字符串/数组拒绝；未知字段忽略；合法文本与家庭背景保存', async () => {
+    const db = createMockDb();
+    await loginWithOpenid('openid-a', db);
+    for (const about of [null, 'x', []]) {
+      expect((await updateProfileByOpenid('openid-a', { about }, db)).error).toBe('invalid about');
+    }
+    expect((await updateProfileByOpenid('openid-a', { about: { aboutMe: 123 } }, db)).error)
+      .toBe('invalid about.aboutMe');
+    const ok = await updateProfileByOpenid('openid-a', {
+      about: { aboutMe: '你好', city: '深圳市', familyBackground: ['父', '母'], ignoreMe: 'x' },
+    }, db);
+    expect(ok.error).toBeUndefined();
+    expect(ok.profile.about.aboutMe).toBe('你好');
+    expect(ok.profile.about.city).toBe('深圳市');
+    expect(ok.profile.about.familyBackground).toEqual(['父', '母']);
+    expect(ok.profile.about.ignoreMe).toBeUndefined();
+  });
+
+  test('privacy：null/字符串/数组拒绝；缺省子段跳过、null 子段空对象兜底、子段与字段类型校验', async () => {
+    const db = createMockDb();
+    await loginWithOpenid('openid-a', db);
+    for (const privacy of [null, 'x', []]) {
+      expect((await updateProfileByOpenid('openid-a', { privacy }, db)).error).toBe('invalid privacy');
+    }
+    for (const bad of [
+      { contact: 'x' },
+      { contact: [] },
+      { contact: { phone: 123 } },
+      { asset: { house: 1 } },
+    ]) {
+      expect((await updateProfileByOpenid('openid-a', { privacy: bad }, db)).error)
+        .toBe('invalid privacy');
+    }
+    const onlyContact = await updateProfileByOpenid('openid-a', {
+      privacy: { contact: { phone: '13800000000' } },
+    }, db);
+    expect(onlyContact.profile.privacy).toEqual({ contact: { phone: '13800000000' } });
+    const nullAsset = await updateProfileByOpenid('openid-a', {
+      privacy: { asset: null, contact: { wechat: 'wx1' } },
+    }, db);
+    expect(nullAsset.profile.privacy).toEqual({ asset: {}, contact: { wechat: 'wx1' } });
+  });
+
+  test('album item：缺项/空类别/空 fileID 均拒绝', async () => {
+    const db = createMockDb();
+    await loginWithOpenid('openid-a', db);
+    for (const album of [
+      [null],
+      [{ category: '', fileID: 'f1' }],
+      [{ category: '日常生活', fileID: '' }],
+    ]) {
+      expect((await updateProfileByOpenid('openid-a', { album }, db)).error)
+        .toBe('invalid album item');
+    }
+  });
+
+  test('stories：非数组/超 5 项拒绝；合法列表保存并整段替换', async () => {
+    const db = createMockDb();
+    await loginWithOpenid('openid-a', db);
+    expect((await updateProfileByOpenid('openid-a', { stories: 'x' }, db)).error).toBe('invalid stories');
+    const six = Array.from({ length: 6 }, (_, i) => ({ topic: '话题' + i, audioFileID: 'a' + i }));
+    expect((await updateProfileByOpenid('openid-a', { stories: six }, db)).error).toBe('invalid stories');
+    const ok = await updateProfileByOpenid('openid-a', {
+      stories: [{ topic: '我的周末', audioFileID: 'cloud://a.mp3' }],
+    }, db);
+    expect(ok.error).toBeUndefined();
+    expect(ok.profile.stories).toEqual([{ topic: '我的周末', audioFileID: 'cloud://a.mp3' }]);
+  });
+
+  test('tags：null/字符串/数组拒绝；分类值非字符串数组/重复拒绝', async () => {
+    const db = createMockDb();
+    await loginWithOpenid('openid-a', db);
+    for (const tags of [null, 'x', []]) {
+      expect((await updateProfileByOpenid('openid-a', { tags }, db)).error).toBe('invalid tags');
+    }
+    for (const bad of [
+      { hobby: '旅行' },
+      { hobby: ['旅行', '旅行'] },
+      { hobby: [1] },
+    ]) {
+      expect((await updateProfileByOpenid('openid-a', { tags: bad }, db)).error)
+        .toBe('invalid tags.hobby');
+    }
+  });
+});

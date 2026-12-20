@@ -4,7 +4,27 @@ const path = require('path');
 // 项目根目录（project.config.json 所在）
 const root = path.resolve(__dirname, '..');
 
+// 覆盖率统计范围：小程序源码 + 云函数入口（不含依赖与测试辅助代码）
+const COVERAGE_FROM = [
+  'miniprogram/**/*.js',
+  '!miniprogram/node_modules/**',
+  '!miniprogram/miniprogram_npm/**',
+  'cloudfunctions/*/index.js',
+];
+
 module.exports = {
+  rootDir: root,
+  collectCoverageFrom: COVERAGE_FROM,
+  coverageDirectory: '<rootDir>/tests/coverage',
+  // 覆盖率门禁：小程序源码与云函数入口须保持 100%（npm run test:coverage）
+  coverageThreshold: {
+    global: {
+      statements: 100,
+      branches: 100,
+      functions: 100,
+      lines: 100,
+    },
+  },
   projects: [
     {
       displayName: 'unit',
@@ -14,6 +34,7 @@ module.exports = {
       // miniprogram-simulate 依赖浏览器 DOM 环境
       testEnvironment: 'jsdom',
       transform: {},
+      collectCoverageFrom: COVERAGE_FROM,
     },
     {
       displayName: 'integration',
@@ -22,6 +43,7 @@ module.exports = {
       setupFiles: ['<rootDir>/tests/jest.setup.js'],
       testEnvironment: 'node',
       transform: {},
+      collectCoverageFrom: COVERAGE_FROM,
     },
     {
       displayName: 'e2e',

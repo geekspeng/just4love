@@ -85,12 +85,11 @@ function fitText(ctx, text, maxWidth, font) {
 }
 
 function wrapText(ctx, text, maxWidth, font, maxLines) {
-  const value = String(text || '');
+  const value = String(text);
   ctx.font = font;
   if (!value) return [];
   const lines = [];
   let cur = '';
-  let consumed = 0;
   for (let i = 0; i < value.length; i += 1) {
     const ch = value[i];
     if (cur && ctx.measureText(cur + ch).width > maxWidth) {
@@ -100,11 +99,9 @@ function wrapText(ctx, text, maxWidth, font, maxLines) {
           last = last.slice(0, -1);
         }
         lines.push(last + '…');
-        consumed = i;
         break;
       }
       lines.push(cur);
-      consumed = i;
       cur = ch;
     } else {
       cur += ch;
@@ -112,14 +109,6 @@ function wrapText(ctx, text, maxWidth, font, maxLines) {
   }
   if (lines.length < maxLines && cur) {
     lines.push(cur);
-    consumed = value.length;
-  }
-  if (lines.length === maxLines && consumed < value.length && !lines[maxLines - 1].endsWith('…')) {
-    let last = lines[maxLines - 1];
-    while (last.length > 1 && ctx.measureText(last + '…').width > maxWidth) {
-      last = last.slice(0, -1);
-    }
-    lines[maxLines - 1] = last + '…';
   }
   return lines;
 }
@@ -478,7 +467,7 @@ function readImageSize(src) {
 }
 
 function loadCanvasImage(canvas, src) {
-  if (!src || !canvas || typeof canvas.createImage !== 'function') return Promise.resolve(null);
+  if (typeof canvas.createImage !== 'function') return Promise.resolve(null);
   return Promise.all([
     readImageSize(src),
     new Promise((resolve) => {

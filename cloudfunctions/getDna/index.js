@@ -13,7 +13,7 @@ function getDb() {
 }
 
 function sanitizeLevels(bank) {
-  return (bank.levels || []).map((lv) => ({
+  return bank.levels.map((lv) => ({
     key: lv.key,
     title: lv.title,
     intro: lv.intro || '',

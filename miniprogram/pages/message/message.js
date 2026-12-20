@@ -84,11 +84,12 @@ Page({
     const { id, profileId, read } = e.currentTarget.dataset;
     if (!read) {
       await callFunction('markRead', { ids: [id] });
+      const unread = Math.max(0, this.data.unread - 1);
       this.setData({
-        unread: Math.max(0, this.data.unread - 1),
+        unread,
         entries: this.data.entries.map((n) => (n._id === id ? Object.assign({}, n, { read: true }) : n)),
       });
-      this.syncBadge(Math.max(0, this.data.unread - 1));
+      this.syncBadge(unread);
     }
     if (profileId && profileId !== 'null') {
       wx.navigateTo({ url: '/pages/profile-detail/profile-detail?id=' + profileId, fail: () => {} });

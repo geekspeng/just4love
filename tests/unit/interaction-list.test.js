@@ -67,4 +67,53 @@ describe('pages/interaction-list', () => {
     expect(ctx.data.type).toBe('view');
     expect(ctx.data.title).toBe('谁看过我');
   });
+
+  test('onLoad 缺省 options 使用默认 type', async () => {
+    callFunction.mockResolvedValueOnce({ list: [] });
+    const ctx = makeCtx();
+    pageConfig.onLoad.call(ctx);
+    await flush();
+    expect(ctx.data.type).toBe('view');
+    expect(callFunction).toHaveBeenLastCalledWith('getInteractions', { type: 'view' });
+  });
+
+  test('loadList 加载中防重入，失败提示且不覆盖旧列表', async () => {
+    callFunction.mockClear();
+    wx.showToast.mockClear();
+    const ctx = makeCtx();
+    ctx.data.loading = true;
+    await pageConfig.loadList.call(ctx, 'view');
+    expect(callFunction).not.toHaveBeenCalled();
+
+    callFunction.mockResolvedValueOnce({ error: 'internal error' });
+    ctx.data.loading = false;
+    ctx.data.list = [{ profileId: 'old' }];
+    await pageConfig.loadList.call(ctx, 'view');
+    expect(ctx.data.loading).toBe(false);
+    expect(ctx.data.list).toEqual([{ profileId: 'old' }]);
+    expect(wx.showToast).toHaveBeenCalledWith({ title: '加载失败，请稍后再试', icon: 'none' });
+
+    callFunction.mockResolvedValueOnce(null);
+    await pageConfig.loadList.call(ctx, 'like');
+    expect(wx.showToast).toHaveBeenCalledTimes(2);
+  });
+
+  test('loadList 空列表兜底为空数组', async () => {
+    callFunction.mockResolvedValueOnce({});
+    const ctx = makeCtx();
+    await pageConfig.loadList.call(ctx, 'passed');
+    expect(ctx.data.list).toEqual([]);
+  });
+
+  test('onTapItem 有 id 跳转详情并带 fail 兜底，无 id 忽略', () => {
+    wx.navigateTo.mockImplementation((o) => o.fail && o.fail());
+    pageConfig.onTapItem.call(makeCtx(), { currentTarget: { dataset: { id: 'p1' } } });
+    expect(wx.navigateTo).toHaveBeenLastCalledWith({
+      url: '/pages/profile-detail/profile-detail?id=p1',
+      fail: expect.any(Function),
+    });
+    wx.navigateTo.mockClear();
+    pageConfig.onTapItem.call(makeCtx(), { currentTarget: { dataset: {} } });
+    expect(wx.navigateTo).not.toHaveBeenCalled();
+  });
 });

@@ -38,4 +38,27 @@ describe('utils/upload', () => {
     const id = await uploadAudio('stories/u1', 'wxfile://tmp/rec');
     expect(id).toMatch(/\.mp3$/);
   });
+
+  test('wx 或 wx.cloud 不可用时返回 null；上传响应缺 fileID 也返回 null', async () => {
+    const original = global.wx;
+    try {
+      delete global.wx;
+      expect(await uploadFile('a/b.jpg', '/tmp/a.jpg')).toBeNull();
+      global.wx = {};
+      expect(await uploadFile('a/b.jpg', '/tmp/a.jpg')).toBeNull();
+      global.wx = original;
+      wx.cloud.uploadFile.mockResolvedValueOnce({});
+      expect(await uploadFile('a/b.jpg', '/tmp/a.jpg')).toBeNull();
+    } finally {
+      global.wx = original;
+    }
+  });
+
+  test('短文件名/无点文件名扩展名规则与音频扩展名保留', async () => {
+    wx.cloud.uploadFile.mockImplementation(({ cloudPath }) => Promise.resolve({ fileID: 'cloud://' + cloudPath }));
+    const jpg = await uploadImage('img', 'a.jpeg');
+    expect(jpg).toMatch(/\.jpeg$/);
+    const longName = await uploadImage('img', 'wxfile://tmp/very-long-file-name.png');
+    expect(longName).toMatch(/\.png$/);
+  });
 });

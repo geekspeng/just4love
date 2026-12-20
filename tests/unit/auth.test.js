@@ -71,4 +71,51 @@ describe('utils/auth', () => {
     expect(b).toEqual(USER);
     expect(wx.cloud.callFunction).toHaveBeenCalledTimes(1);
   });
+
+  test('本地存储读写/删除抛错均不影响登录态流程', async () => {
+    wx.getStorageSync.mockImplementationOnce(() => { throw new Error('storage broken'); });
+    expect(require('../../miniprogram/utils/auth.js').getCachedUser()).toBeNull();
+
+    loginResult(USER);
+    wx.setStorageSync.mockImplementationOnce(() => { throw new Error('quota'); });
+    const user = await require('../../miniprogram/utils/auth.js').ensureLogin();
+    expect(user).toEqual(USER);
+    expect(global.getApp().globalData.user).toEqual(USER);
+
+    wx.removeStorageSync.mockImplementationOnce(() => { throw new Error('io'); });
+    require('../../miniprogram/utils/auth.js').clearLogin();
+    expect(global.getApp().globalData.user).toBeNull();
+  });
+
+  test('bindPhoneWithCode 无缓存用户时不写缓存，仍返回云端结果', async () => {
+    wx.getStorageSync.mockReturnValue('');
+    wx.cloud.callFunction.mockResolvedValueOnce({ result: { phone: '13900000000' } });
+    const res = await require('../../miniprogram/utils/auth.js').bindPhoneWithCode('c');
+    expect(res.phone).toBe('13900000000');
+    expect(wx.setStorageSync).not.toHaveBeenCalled();
+  });
+
+  test('bindPhoneWithCode 云端失败返回原响应且不回写', async () => {
+    wx.getStorageSync.mockReturnValue(USER);
+    wx.cloud.callFunction.mockResolvedValueOnce({ result: null });
+    const res = await require('../../miniprogram/utils/auth.js').bindPhoneWithCode('c');
+    expect(res).toBeNull();
+    expect(wx.setStorageSync).not.toHaveBeenCalled();
+  });
+
+  test('无 getApp 环境下保存与清除登录态不抛错', async () => {
+    const originalGetApp = global.getApp;
+    try {
+      delete global.getApp;
+      loginResult(USER);
+      const mod = require('../../miniprogram/utils/auth.js');
+      const user = await mod.ensureLogin();
+      expect(user).toEqual(USER);
+      expect(() => mod.clearLogin()).not.toThrow();
+      expect(wx.setStorageSync).toHaveBeenCalledWith('j4l_user', USER);
+      expect(wx.removeStorageSync).toHaveBeenCalledWith('j4l_user');
+    } finally {
+      global.getApp = originalGetApp;
+    }
+  });
 });

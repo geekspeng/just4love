@@ -318,6 +318,33 @@ describe('components/filter-panel', () => {
     expect(comp.data.regionVisible).toBe(true);
     comp.instance.onRegionVisibleChange({ detail: {} });
     expect(comp.data.regionVisible).toBe(false);
+    comp.instance.onRegionOpen();
+    comp.instance.onRegionCancel();
+    expect(comp.data.regionVisible).toBe(false);
+    comp.detach();
+  });
+
+  test('事件缺省 detail 与未知地区/删除项的防御分支', () => {
+    const comp = render();
+    comp.instance.onTapRange({ currentTarget: { dataset: { field: 'ageMin' } } });
+    comp.instance.onRangeConfirm({});
+    comp.instance.onTapRange({ currentTarget: { dataset: { field: 'ageMin' } } });
+    comp.instance.onRangeConfirm({ detail: {} });
+    expect(comp.data.selAgeMin).toBe('不限');
+    expect(comp.data.pickerVisible).toBe(false);
+
+    comp.instance.onRegionOpen();
+    comp.instance.onRegionPick({});
+    comp.instance.onRegionPick({ detail: { column: 0, value: ['火星省'] } });
+    expect(comp.data.regionCities).toEqual([]);
+    comp.instance.onRegionConfirm({});
+    comp.instance.onRegionConfirm({ detail: {} });
+    expect(comp.data.selCities).toEqual([]);
+    expect(comp.data.regionVisible).toBe(false);
+
+    comp.data.selCities = ['广东省 深圳市'];
+    comp.instance.onRemoveCity({ currentTarget: { dataset: { item: '不存在' } } });
+    expect(comp.data.selCities).toEqual(['广东省 深圳市']);
     comp.detach();
   });
 });

@@ -366,3 +366,143 @@ describe('cloudfunctions/getProfileDetail', () => {
     expect(revoked.profile.dnaDetail).toBeUndefined();
   });
 });
+
+describe('getProfileDetail 额外边界', () => {
+  test('目标资料缺省略字段：CardVO 默认空对象/空数组；缺失 privacy 且授权通过时子段回退空对象', async () => {
+    const db = seed({ normal: 5, verified: 15 });
+    await db.collection('profiles').add({
+      data: { _id: 'p-bare', openid: 'o-bare', basicInit: true },
+    });
+    await db.collection('consents').add({
+      data: { requesterOpenid: 'o-normal', ownerOpenid: 'o-bare', field: 'all', status: 'approved' },
+    });
+    const res = await getProfileDetailByOpenid('o-normal', 'p-bare', db);
+    expect(res.error).toBeUndefined();
+    expect(res.profile).toMatchObject({
+      _id: 'p-bare', basic: {}, about: {}, album: [], stories: [], tags: {},
+      verified: false, dna: null, privacy: { contact: {}, asset: {} },
+    });
+  });
+
+  test('本人查看缺 optional 字段资料：toFullVO privacy 回退空对象', async () => {
+    const db = seed();
+    await db.collection('profiles').add({
+      data: { _id: 'p-self-bare', openid: 'o-owner', basicInit: true },
+    });
+    const res = await getProfileDetailByOpenid('o-owner', 'p-self-bare', db);
+    expect(res.self).toBe(true);
+    expect(res.profile).toMatchObject({
+      basic: {}, about: {}, album: [], stories: [], tags: {}, privacy: {},
+    });
+    expect(res.profile.dnaDetail).toBeUndefined();
+  });
+
+  test('consents 中未知 field 被忽略', async () => {
+    const db = seed({ normal: 5, verified: 15 });
+    await db.collection('consents').add({
+      data: { requesterOpenid: 'o-normal', ownerOpenid: 'o-t3', field: 'bogus', status: 'approved' },
+    });
+    const res = await getProfileDetailByOpenid('o-normal', 'p-o-t3', db);
+    expect(res.consents).toEqual({ contact: 'none', asset: 'none', dna: 'none' });
+    expect(res.profile.privacy).toBeUndefined();
+  });
+
+  test('题库缺失/非法时 loadDnaBank 返回 null；本人缺 answers 时 dnaDetail 为 null', async () => {
+    const db = seed();
+    await db.collection('profiles').doc('p-o-owner').update({
+      data: { dna: { answers: {}, completedLevels: [] } },
+    });
+    // dnaQuestions 文档不存在 → catch 分支
+    const missing = await getProfileDetailByOpenid('o-owner', 'p-o-owner', db);
+    expect(missing.profile.dnaDetail).toEqual({ axes: {}, answers: [] });
+    // 文档存在但 levels 非法 → 三元 false 分支
+    await db.collection('config').doc('dnaQuestions').set({
+      data: { _id: 'dnaQuestions', levels: 'bad' },
+    });
+    const invalid = await getProfileDetailByOpenid('o-owner', 'p-o-owner', db);
+    expect(invalid.profile.dnaDetail).toEqual({ axes: {}, answers: [] });
+    // dna 无 answers → buildDnaDetail 直接 null
+    await db.collection('profiles').doc('p-o-owner').update({
+      data: { dna: { type: 'ESTJ' } },
+    });
+    const noAnswers = await getProfileDetailByOpenid('o-owner', 'p-o-owner', db);
+    expect(noAnswers.profile.dnaDetail).toBeNull();
+  });
+
+  test('dnaDetail 边界：completedLevels 非数组兜底空、缺题选项/未答跳过、axes 缺省', async () => {
+    const db = seed();
+    await db.collection('config').doc('dnaQuestions').set({
+      data: {
+        _id: 'dnaQuestions',
+        levels: [
+          {
+            key: 'basic',
+            questions: [
+              { id: 'q1', text: '有选项', options: [{ value: 'A', label: '甲' }] },
+              { id: 'q2', text: '无选项' },
+              { id: 'q3', text: '未答' },
+            ],
+          },
+          { key: 'empty' }, // questions 缺省
+        ],
+      },
+    });
+    await db.collection('profiles').doc('p-o-owner').update({
+      data: { dna: { completedLevels: ['basic', 'empty'], answers: { q1: 'A', q2: 'B' } } },
+    });
+    const res = await getProfileDetailByOpenid('o-owner', 'p-o-owner', db);
+    expect(res.profile.dnaDetail).toEqual({
+      axes: {},
+      answers: [
+        { questionId: 'q1', question: '有选项', answerLabel: '甲' },
+        { questionId: 'q2', question: '无选项', answerLabel: 'B' },
+      ],
+    });
+    await db.collection('profiles').doc('p-o-owner').update({
+      data: { dna: { completedLevels: 'bad', answers: { q1: 'A' } } },
+    });
+    const badDone = await getProfileDetailByOpenid('o-owner', 'p-o-owner', db);
+    expect(badDone.profile.dnaDetail).toEqual({ axes: {}, answers: [] });
+  });
+
+  test('config 响应缺 data 时配额按默认；verified 配额非法回默认 15', async () => {
+    const db = seed();
+    const orig = db.collection.bind(db);
+    db.collection = (name) => (name === 'config'
+      ? { doc: () => ({ get: async () => ({}) }) }
+      : orig(name));
+    const res = await getProfileDetailByOpenid('o-normal', 'p-o-t3', db);
+    expect(res.quota).toEqual({ used: 1, limit: 5 });
+
+    const db2 = seed({ normal: 5, verified: -1 });
+    const res2 = await getProfileDetailByOpenid('o-verified', 'p-o-t3', db2);
+    expect(res2.quota).toEqual({ used: 1, limit: 15 });
+  });
+
+  test('管理员自身有资料时计算 match；查看者无 guestNo 时通知快照回退空串', async () => {
+    const db = seed();
+    await db.collection('profiles').add({
+      data: {
+        _id: 'p-admin', openid: 'o-admin', basicInit: true, basic: { nickname: '管理' },
+        about: {}, album: [], stories: [], tags: { hobby: ['旅行'] }, privacy: {},
+      },
+    });
+    const admin = await getProfileDetailByOpenid('o-admin', 'p-o-t3', db);
+    expect(admin.match).toEqual({
+      score: 0, tagScore: 0, compatScore: null, myType: null, theirType: null,
+    });
+
+    await db.collection('users').add({ data: { _id: 'uNG', openid: 'o-ng', role: 'normal' } });
+    await db.collection('profiles').add({
+      data: {
+        _id: 'p-ng', openid: 'o-ng', basicInit: true, basic: { nickname: '无号' },
+        about: {}, album: [], stories: [], tags: {}, privacy: {},
+      },
+    });
+    const res = await getProfileDetailByOpenid('o-ng', 'p-o-t3', db);
+    expect(res.error).toBeUndefined();
+    const notes = await db.collection('notifications').where({ toOpenid: 'o-t3' }).get();
+    const ngNote = notes.data.find((n) => n.payload && n.payload.profileId === 'p-ng');
+    expect(ngNote.payload.guestNo).toBe('');
+  });
+});

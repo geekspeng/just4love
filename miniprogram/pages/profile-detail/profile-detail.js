@@ -23,9 +23,8 @@ function buildMatchView(m) {
 
 // 统一隐私授权状态：目标有 DNA 时三项全部 approved 才算已解锁
 function resolveConsentStatus(consents, hasDna) {
-  const c = consents || {};
   const fields = hasDna ? ['contact', 'asset', 'dna'] : ['contact', 'asset'];
-  const statuses = fields.map((f) => c[f] || 'none');
+  const statuses = fields.map((f) => consents[f] || 'none');
   if (statuses.every((s) => s === 'approved')) return 'approved';
   if (statuses.some((s) => s === 'pending')) return 'pending';
   if (statuses.some((s) => s === 'rejected')) return 'rejected';

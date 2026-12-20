@@ -140,3 +140,90 @@ describe('dnaLib 三处副本一致性', () => {
     }
   });
 });
+
+describe('dnaLib 边界输入（三副本逐一校验）', () => {
+  const libs = [
+    ['submitDna', dnaLib],
+    ['listProfiles', listLib],
+    ['getProfileDetail', detailLib],
+  ];
+
+  test.each(libs)('%s：compat 任一非法返回 null；flattenTags 容错非数组/空项', (_name, lib) => {
+    expect(lib.compat('XXXX', 'ENFP')).toBeNull();
+    expect(lib.compat('ENFP', 'XXXX')).toBeNull();
+    expect(lib.flattenTags(null)).toEqual(new Set());
+    expect(lib.flattenTags(undefined)).toEqual(new Set());
+    expect(Array.from(lib.flattenTags({
+      hobby: ['旅行', '', 3, '旅行'],
+      personality: '不是数组',
+    }))).toEqual(['旅行']);
+  });
+
+  test.each(libs)('%s：tagScore 无交集为 0、单侧为空按 Jaccard 计算', (_name, lib) => {
+    expect(lib.tagScore({ hobby: ['旅行'] }, { hobby: ['摄影'] })).toBe(0);
+    expect(lib.tagScore({ hobby: ['旅行'] }, {})).toBe(0);
+    expect(lib.tagScore(null, null)).toBeNull();
+  });
+
+  test.each(libs)('%s：combineScores 单侧/双侧/全缺', (_name, lib) => {
+    expect(lib.combineScores(50, 96)).toBe(73);
+    expect(lib.combineScores(50, null)).toBe(50);
+    expect(lib.combineScores(null, 80)).toBe(80);
+    expect(lib.combineScores(null, null)).toBeNull();
+    expect(lib.combineScores(undefined, undefined)).toBeNull();
+  });
+
+  test.each(libs)('%s：computeMatch 空资料/缺字段不抛错', (_name, lib) => {
+    expect(lib.computeMatch(null, null)).toBeNull();
+    expect(lib.computeMatch(null, { dna: { type: 'INFJ' } })).toBeNull();
+    expect(lib.computeMatch({ dna: { type: 'ENFP' } }, { dna: {} })).toBeNull();
+    expect(lib.computeMatch({ dna: {} }, { dna: { type: 'INFJ' }, tags: { hobby: ['旅行'] } })).toEqual({
+      score: 0, tagScore: 0, compatScore: null, myType: null, theirType: 'INFJ',
+    });
+  });
+
+  test.each(libs)('%s：computeAxes 未完成层级/缺答案/缺选项/非法轴与极值容错', (_name, lib) => {
+    const levels = [
+      {
+        key: 'done',
+        questions: [
+          { id: 'qNoOpt' }, // options 缺省
+          { id: 'qUnmatched', options: [{ value: 'A', axis: 'EI', pole: 'E' }] }, // 答案不匹配任何选项
+          { id: 'qBadAxis', options: [{ value: 'A', axis: 'BAD', pole: 'E' }] },
+          { id: 'qBadPole', options: [{ value: 'A', axis: 'EI', pole: 'BAD' }] },
+          { id: 'qValid', options: [{ value: 'A', axis: 'EI', pole: 'I' }, { value: 'B', axis: 'JP', pole: 'P' }] },
+        ],
+      },
+      {
+        key: 'skip',
+        questions: [{ id: 'qSkip', options: [{ value: 'A', axis: 'EI', pole: 'E' }] }],
+      },
+      { key: 'noQuestions' }, // questions 缺省
+    ];
+    const answers = {
+      qNoOpt: 'A', qUnmatched: 'B', qBadAxis: 'A', qBadPole: 'A', qValid: 'A', qSkip: 'A',
+    };
+    const axes = lib.computeAxes(levels, ['done', 'noQuestions'], answers);
+    expect(axes).toEqual({
+      EI: { E: 0, I: 1 }, SN: { S: 0, N: 0 }, TF: { T: 0, F: 0 }, JP: { J: 0, P: 0 },
+    });
+    // 答案整体缺失时也不抛错，全部记 0
+    expect(lib.computeAxes(levels, ['done'], null).EI).toEqual({ E: 0, I: 0 });
+    expect(lib.computeAxes(null, null, null)).toEqual({
+      EI: { E: 0, I: 0 }, SN: { S: 0, N: 0 }, TF: { T: 0, F: 0 }, JP: { J: 0, P: 0 },
+    });
+  });
+
+  test.each(libs)('%s：deriveType 空轴/缺轴/缺极值/平票默认首极', (_name, lib) => {
+    expect(lib.deriveType(null)).toBe('ESTJ');
+    expect(lib.deriveType({
+      EI: { E: 2, I: 1 }, // 对比 true → E
+      SN: { S: 0, N: 2 }, // 对比 false → N
+      TF: {}, // 缺极值 0=0 → 默认 T
+      JP: { J: 1 }, // P 缺省按 0 → J
+    })).toBe('ENTJ');
+    // 缺整个轴也按 0=0 走默认首极
+    expect(lib.deriveType({ EI: {}, SN: {}, TF: {}, JP: {} })).toBe('ESTJ');
+    expect(lib.deriveType({ EI: {} })).toBe('ESTJ'); // 整轴缺省回退空对象
+  });
+});

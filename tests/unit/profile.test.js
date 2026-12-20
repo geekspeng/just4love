@@ -32,6 +32,14 @@ describe('utils/profile', () => {
     expect(b.tags.hobby).toEqual([]);
   });
 
+  test('草稿为空时返回未加载提示', () => {
+    expect(validateProfileDraft(null)).toEqual({ ok: false, message: '资料未加载' });
+  });
+
+  test('草稿缺少 basic 分区时按未填写昵称处理', () => {
+    expect(validateProfileDraft({ basicInit: false })).toEqual({ ok: false, message: '请填写昵称' });
+  });
+
   test('未初始化基本资料时：昵称/性别/生日缺一不可', () => {
     const p = createEmptyProfile(null);
     expect(validateProfileDraft(p).ok).toBe(false);

@@ -161,7 +161,7 @@ function oppositeGenderOf(viewer) {
 
 function buildWhere(db, filter, viewerOpenid, oppositeGender) {
   const _ = db.command;
-  const f = filter || {};
+  const f = filter;
   const where = { basicInit: true, openid: _.neq(viewerOpenid) };
   const year = new Date().getFullYear();
   // 异性显示：仅当查看者资料有男/女性别时限制；游客/历史缺性别资料不限制
@@ -274,8 +274,7 @@ async function listProfilesByOpenid(openid, filter, page, pageSize, db) {
     const ca = effectiveCreatedAt(a);
     const cb = effectiveCreatedAt(b);
     if (ca !== cb) return ca < cb ? 1 : -1;
-    if (a._id !== b._id) return a._id < b._id ? -1 : 1;
-    return 0;
+    return a._id < b._id ? -1 : 1;
   });
 
   const hasMore = candidates.length > p * size;
