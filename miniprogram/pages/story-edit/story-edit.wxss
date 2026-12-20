@@ -24,9 +24,15 @@
   font-weight: 600;
 }
 .story__play {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 52rpx;
+  padding: 0 22rpx;
+  box-sizing: border-box;
   font-size: 24rpx;
+  line-height: 1;
   margin-left: 24rpx;
-  padding: 8rpx 20rpx;
   border-radius: 999rpx;
   background: var(--color-primary-light);
   color: var(--color-primary);
