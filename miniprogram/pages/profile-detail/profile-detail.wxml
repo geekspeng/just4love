@@ -1,7 +1,9 @@
-<view class="container detail">
+<view class="container detail {{cardMode ? 'detail--card' : ''}}">
+  <!-- 分享封面隐藏画布：按嘉宾名片落地页绘制 5:4 预览图 -->
+  <canvas type="2d" id="shareCanvas" class="detail__share-canvas"></canvas>
   <!-- 游客：登录引导 -->
   <view class="detail__state" wx:if="{{needLogin}}">
-    <t-empty description="登录后查看完整资料，每天可查看多位嘉宾资料">
+    <t-empty description="{{cardMode ? '登录后查看嘉宾名片' : '登录后查看完整资料，每天可查看多位嘉宾资料'}}">
       <t-button slot="action" theme="primary" size="large" bind:tap="onLoginRetry">微信一键登录</t-button>
     </t-empty>
   </view>
@@ -25,7 +27,14 @@
 
   <!-- 正常渲染 -->
   <block wx:elif="{{profile}}">
-    <profile-card profile="{{profile}}" verified="{{verified}}" />
+    <!-- 分享落地：与遇见列表一致，仅展示列表同款紧凑资料卡；点击卡片直接进入完整详情 -->
+    <block wx:if="{{cardMode}}">
+      <profile-card profile="{{profile}}" verified="{{verified}}" compact="{{true}}" bind:tap="onOpenDetail" />
+    </block>
+
+    <!-- 完整详情 -->
+    <block wx:else>
+    <profile-card profile="{{profile}}" verified="{{verified}}" dna-axes="{{dnaAxes}}" />
 
     <!-- 双方匹配度（登录用户且有数据时展示） -->
     <view class="detail__match card" wx:if="{{matchView}}">
@@ -34,72 +43,42 @@
       <view class="detail__match-row text-secondary">{{matchView.dnaLine}}</view>
     </view>
 
-    <!-- 隐私区：self/admin 全量明文（未填写兜底）；他人已解锁子段明文；未解锁子段各自给申请入口 -->
-    <block wx:if="{{profile.privacy || self}}">
+    <!-- 隐私区：默认隐藏，仅对应字段已同意后展示明文（本人由后端返回全 approved）；未解锁子段各自给申请入口 -->
+    <block wx:if="{{profile.privacy && (consents.contact === 'approved' || consents.asset === 'approved')}}">
       <view class="detail__privacy">
-        <t-cell-group theme="card">
-          <t-cell wx:if="{{profile.privacy.contact || self}}" title="手机号" note="{{profile.privacy.contact.phone || '未填写'}}" />
-          <t-cell wx:if="{{profile.privacy.contact || self}}" title="微信号" note="{{profile.privacy.contact.wechat || '未填写'}}" />
-          <t-cell wx:if="{{profile.privacy.asset || self}}" title="房车情况" note="{{profile.privacy.asset.house || '未填写'}} · {{profile.privacy.asset.car || '未填写'}}" />
-          <t-cell wx:if="{{profile.privacy.asset || self}}" title="收入" note="{{profile.privacy.asset.income || '未填写'}}" />
-        </t-cell-group>
+        <view class="card detail__privacy-card">
+          <t-cell-group>
+            <t-cell wx:if="{{profile.privacy.contact && consents.contact === 'approved'}}" title="手机号" note="{{profile.privacy.contact.phone || '未填写'}}" />
+            <t-cell wx:if="{{profile.privacy.contact && consents.contact === 'approved'}}" title="微信号" note="{{profile.privacy.contact.wechat || '未填写'}}" />
+            <t-cell wx:if="{{profile.privacy.asset && consents.asset === 'approved'}}" title="房车情况" note="{{profile.privacy.asset.house || '未填写'}} · {{profile.privacy.asset.car || '未填写'}}" />
+            <t-cell wx:if="{{profile.privacy.asset && consents.asset === 'approved'}}" title="收入" note="{{profile.privacy.asset.income || '未填写'}}" />
+          </t-cell-group>
+        </view>
       </view>
     </block>
     <block wx:if="{{!self}}">
-      <view class="detail__privacy" wx:if="{{consents.contact !== 'approved' || consents.asset !== 'approved' || (profile.dna && consents.dna !== 'approved')}}">
-        <t-cell wx:if="{{consents.contact !== 'approved' && consents.asset !== 'approved'}}"
-                left-icon="user-locked" title="联系方式与资产" note="征求同意后可见" />
-        <!-- 既有 contact/asset 申请行保持不变 -->
-        <view class="detail__consent-row" wx:if="{{consents.contact !== 'approved'}}">
-          <text class="detail__consent-label text-secondary">联系方式</text>
-          <t-button custom-style="width:auto;min-width:0;" wx:if="{{consents.contact === 'pending'}}" size="small" disabled>等待对方同意</t-button>
-          <t-button custom-style="width:auto;min-width:0;" wx:elif="{{consents.contact === 'rejected'}}" size="small" variant="outline" disabled>对方已拒绝</t-button>
+      <!-- 隐私授权统一入口：一次申请/同意即可查看联系方式、资产信息与恋爱 DNA 分析结果 -->
+      <view class="detail__privacy" wx:if="{{consentStatus !== 'approved'}}">
+        <view class="detail__consent-row">
+          <view class="detail__consent-info">
+            <text class="detail__consent-label text-secondary">隐私信息</text>
+            <text class="detail__consent-desc text-secondary">联系方式、资产信息与恋爱 DNA 分析结果</text>
+          </view>
+          <t-button custom-style="width:auto;min-width:0;" wx:if="{{consentStatus === 'pending'}}" size="small" disabled>等待对方同意</t-button>
+          <t-button custom-style="width:auto;min-width:0;" wx:elif="{{consentStatus === 'rejected'}}" size="small" variant="outline" disabled>对方已拒绝</t-button>
           <t-button custom-style="width:auto;min-width:0;" wx:else size="small" variant="outline" theme="primary"
-                    loading="{{requesting === 'contact'}}" bind:tap="onRequestConsent" data-field="contact">
-            {{consents.contact === 'revoked' ? '重新申请' : '申请查看'}}
-          </t-button>
-        </view>
-        <view class="detail__consent-row" wx:if="{{consents.asset !== 'approved'}}">
-          <text class="detail__consent-label text-secondary">资产信息</text>
-          <t-button custom-style="width:auto;min-width:0;" wx:if="{{consents.asset === 'pending'}}" size="small" disabled>等待对方同意</t-button>
-          <t-button custom-style="width:auto;min-width:0;" wx:elif="{{consents.asset === 'rejected'}}" size="small" variant="outline" disabled>对方已拒绝</t-button>
-          <t-button custom-style="width:auto;min-width:0;" wx:else size="small" variant="outline" theme="primary"
-                    loading="{{requesting === 'asset'}}" bind:tap="onRequestConsent" data-field="asset">
-            {{consents.asset === 'revoked' ? '重新申请' : '申请查看'}}
-          </t-button>
-        </view>
-
-        <!-- 恋爱 DNA 详情申请行（目标有 DNA 时展示，状态机复用） -->
-        <view class="detail__consent-row" wx:if="{{profile.dna && consents.dna !== 'approved'}}">
-          <text class="detail__consent-label text-secondary">恋爱 DNA 详情</text>
-          <t-button custom-style="width:auto;min-width:0;" wx:if="{{consents.dna === 'pending'}}" size="small" disabled>等待对方同意</t-button>
-          <t-button custom-style="width:auto;min-width:0;" wx:elif="{{consents.dna === 'rejected'}}" size="small" variant="outline" disabled>对方已拒绝</t-button>
-          <t-button custom-style="width:auto;min-width:0;" wx:else size="small" variant="outline" theme="primary"
-                    loading="{{requesting === 'dna'}}" bind:tap="onRequestConsent" data-field="dna">
-            {{consents.dna === 'revoked' ? '重新申请' : '申请查看'}}
+                    loading="{{requesting === 'all'}}" bind:tap="onRequestConsent" data-field="all">
+            {{consentStatus === 'revoked' ? '重新申请' : '申请查看'}}
           </t-button>
         </view>
       </view>
     </block>
 
-    <!-- 恋爱 DNA 详情（本人 / 管理员 / 已授权） -->
-    <view class="detail__dna card" wx:if="{{profile.dnaDetail}}">
-      <view class="detail__dna-title">恋爱 DNA 详情</view>
-      <view class="detail__dna-axis" wx:for="{{dnaAxes}}" wx:key="label">
-        <text class="detail__dna-axis-key">{{item.label}}</text>
-        <text class="text-secondary">{{item.text}}</text>
-      </view>
-      <view class="detail__dna-qa" wx:for="{{profile.dnaDetail.answers}}" wx:key="questionId">
-        <view class="detail__dna-q">{{item.question}}</view>
-        <view class="detail__dna-a text-secondary">{{item.answerLabel}}</view>
-      </view>
-    </view>
-
     <!-- 按钮组：心动互配 / 聊天导流（解锁后复制联系方式）/ 无感（P3 激活） -->
     <view class="detail__actions" wx:if="{{!self}}">
-      <t-button class="detail__btn" block variant="outline" loading="{{interacting}}" bind:tap="onPass" custom-style="width:100%;min-width:0;">无感</t-button>
+      <t-button class="detail__btn" block variant="outline" loading="{{interacting === 'pass'}}" bind:tap="onPass" custom-style="width:100%;min-width:0;">无感</t-button>
       <t-button class="detail__btn" block variant="outline" theme="primary" bind:tap="onChat" custom-style="width:100%;min-width:0;">聊天</t-button>
-      <t-button class="detail__btn" block theme="primary" loading="{{interacting}}" bind:tap="onLike" custom-style="width:100%;min-width:0;">心动</t-button>
+      <t-button class="detail__btn" block theme="primary" loading="{{interacting === 'like'}}" bind:tap="onLike" custom-style="width:100%;min-width:0;">心动</t-button>
     </view>
 
     <!-- 更多菜单：分享（原生 open-type 裁定保留，样式对齐 t-button）+ 举报（P3 激活表单） -->
@@ -111,5 +90,6 @@
     <view class="detail__quota text-secondary" wx:if="{{quota && quota.limit > 0}}">
       今日还可查看 {{quota.limit - quota.used}} 位嘉宾
     </view>
+    </block>
   </block>
 </view>

@@ -1,11 +1,14 @@
 // pages/message/message.js —— 【消息】tab：系统通知流（心动/被查看/匹配/授权请求与结果）
-// 未读红点 + 点击已读 + tabBar 角标；consent_request 行内同意/拒绝；顶部入口进谁看过我/喜欢我的。
+// 未读红点 + 点击已读 + tabBar 角标；consent_request 行内同意/拒绝。
+// 谁看过我/喜欢我的已迁入【我的】页「互动」分组。
 const { callFunction } = require('../../utils/request.js');
 
 // 授权字段 → 文案（与 requestConsent/respondConsent 的 field 字面量同步）
+// all = 统一隐私授权（联系方式 + 资产信息 + 恋爱 DNA 分析结果）
 function fieldText(field) {
+  if (field === 'all') return '隐私信息';
   if (field === 'asset') return '资产信息';
-  if (field === 'dna') return '恋爱 DNA 详情';
+  if (field === 'dna') return '恋爱 DNA 分析结果';
   return '联系方式';
 }
 
@@ -28,7 +31,9 @@ function entryText(n) {
     case 'like': return name + ' 对你心动了';
     case 'view': return name + ' 查看了你的资料';
     case 'match': return '与 ' + name + ' 匹配成功！可申请查看联系方式';
-    case 'consent_request': return name + ' 申请查看你的' + fieldText(n.payload.field);
+    case 'consent_request': return n.payload && n.payload.field === 'all'
+      ? name + ' 申请查看你的隐私信息（联系方式、资产信息与恋爱 DNA 分析结果）'
+      : name + ' 申请查看你的' + fieldText(n.payload.field);
     case 'consent_result': {
       const map = { approved: '已同意，对方现在可查看', rejected: '已拒绝', revoked: '已撤销' };
       return '你的' + fieldText(n.payload.field) + '申请：' + (map[n.payload.status] || '已更新');
@@ -100,10 +105,5 @@ Page({
     }
     wx.showToast({ title: action === 'approve' ? '已同意' : '已拒绝', icon: 'none' });
     this.loadList();
-  },
-
-  onOpenInteractions(e) {
-    const { type } = e.currentTarget.dataset;
-    wx.navigateTo({ url: '/pages/interaction-list/interaction-list?type=' + type });
   },
 });

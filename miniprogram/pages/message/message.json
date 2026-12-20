@@ -5,7 +5,6 @@
     "t-avatar": "tdesign-miniprogram/avatar/avatar",
     "t-badge": "tdesign-miniprogram/badge/badge",
     "t-empty": "tdesign-miniprogram/empty/empty",
-    "t-cell": "tdesign-miniprogram/cell/cell",
     "t-button": "tdesign-miniprogram/button/button"
   }
 }

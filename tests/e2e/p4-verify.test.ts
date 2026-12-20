@@ -1,13 +1,17 @@
 /**
  * P4 认证与管理 E2E —— 真实云函数（App 级通道，遵守 e2e-test skill）
- * 单测试号（normal 角色）无法构造管理员视角：审核→升级→配额联动、举报处置、
- * 嘉宾 flags、配额保存等管理闭环由集成测试（mock 任意 openid/role）全覆盖；
- * 本文件覆盖本端可达路径：认证页表单校验与状态渲染、认证云函数状态机（直连）、
- * admin 守卫（forbidden）、管理页直链无权限态、群码页未认证态、mine 菜单角色化。
+ * 测试号可能是普通/认证账号或管理员，角色相关断言按登录返回的实际 role 分支：
+ *   - admin 云函数：非 admin 任意 action → forbidden；admin 可达（getConfig 正常返回）
+ *   - 管理页直链：非 admin 渲染无权限空态；admin 正常加载后台数据
+ *   - 群码页：未认证（normal）引导态 + 云函数 forbidden；verified/admin 可正常拉取
+ *   - mine 菜单：普通 11 项、admin 在认证与服务组多「管理后台」
+ * 管理写操作闭环（审核→升级→配额联动、举报处置、嘉宾 flags、配额保存）仍由集成测试
+ * （mock 任意 openid/role）全覆盖，避免 E2E 改动真实运营数据。
  * 会话走 helpers.getSharedSession() 全程共享（一次建立/一次关闭，teardown 统一收口）；本文件用例仍可单独指定运行。
  */
 import {
   getSharedSession, pageData, runInApp, navTo,
+  VALID_ROLES, expectedMenuIds, isVerifiedRole,
   TEST_TIMEOUT as T, MiniProgram, ConnectedSession,
 } from './helpers';
 
@@ -50,6 +54,7 @@ function drivePage(m: MiniProgram, method: string, event: Record<string, unknown
 describe('P4 认证与管理 E2E（真实云函数）', () => {
   let session: ConnectedSession;
   let mp: MiniProgram;
+  let currentRole = '';
 
   beforeAll(async () => {
     session = await getSharedSession();
@@ -58,6 +63,8 @@ describe('P4 认证与管理 E2E（真实云函数）', () => {
     if (setup && setup.error) throw new Error('setupDb failed: ' + JSON.stringify(setup));
     const login = await callCloud(mp, 'login', {});
     expect(login && login.user).toBeTruthy();
+    currentRole = login.user.role;
+    expect(VALID_ROLES).toContain(currentRole);
   }, 120000);
 
   it('认证页：三类卡片加载（初始 none）；未选图提交被前端拦截不落库', async () => {
@@ -100,38 +107,77 @@ describe('P4 认证与管理 E2E（真实云函数）', () => {
     expect(career.statusText).toBe('审核中');
   }, T);
 
-  it('admin 云函数守卫：normal 用户任意 action → forbidden', async () => {
+  it('admin 云函数守卫：非 admin 任意 action → forbidden；admin 可达', async () => {
     const cfg = await callCloud(mp, 'admin', { action: 'getConfig' });
-    expect(cfg.error).toBe('forbidden');
     const review = await callCloud(mp, 'admin', { action: 'reviewVerification', verificationId: 'nonexistent', decision: 'approve' });
-    expect(review.error).toBe('forbidden');
+    if (currentRole === 'admin') {
+      expect(cfg.error).toBeUndefined();
+      expect(typeof cfg.quotas.normal).toBe('number');
+      expect(typeof cfg.quotas.verified).toBe('number');
+      // 守卫已放行并进入 handler：不存在的申请返回 not found（不产生写操作）
+      expect(review.error).toBe('not found');
+    } else {
+      expect(cfg.error).toBe('forbidden');
+      expect(review.error).toBe('forbidden');
+    }
   }, T);
 
-  it('管理页直链（normal）：渲染无权限空态（forbidden=true）', async () => {
+  it('管理页直链：非 admin 无权限空态；admin 正常加载后台', async () => {
     await navTo(mp, '/pages/admin/admin');
-    await waitFor(async () => (await pageData<boolean>(mp, 'forbidden')) === true);
-    expect(await pageData<boolean>(mp, 'forbidden')).toBe(true);
+    if (currentRole === 'admin') {
+      // 前一用例已提交 career 认证 → admin 加载审核列表后非空，作为 init 成功的完成信号
+      await waitFor(async () => {
+        const list = await pageData<unknown[]>(mp, 'verifications');
+        return Array.isArray(list) && list.length > 0;
+      });
+      const d = await pageData<{
+        forbidden: boolean;
+        tabs: { id: string }[];
+        quotas: { normal: number; verified: number };
+      }>(mp);
+      expect(d.forbidden).toBe(false);
+      expect(d.tabs.map((t) => t.id)).toEqual(['verifications', 'reports', 'guests', 'config']);
+      expect(typeof d.quotas.normal).toBe('number');
+      expect(typeof d.quotas.verified).toBe('number');
+    } else {
+      await waitFor(async () => (await pageData<boolean>(mp, 'forbidden')) === true);
+      expect(await pageData<boolean>(mp, 'forbidden')).toBe(true);
+    }
   }, T);
 
-  it('群码页（未认证）：引导态 + getGroupQr 云函数 forbidden', async () => {
+  it('群码页：未认证引导态 + 云函数 forbidden；认证/admin 正常拉取', async () => {
     const cloud = await callCloud(mp, 'getGroupQr');
-    expect(cloud.error).toBe('forbidden');
-    await navTo(mp, '/pages/group-qrcode/group-qrcode');
-    await waitFor(async () => (await pageData<boolean>(mp, 'verified')) === false);
-    const d = await pageData<{ verified: boolean; qrFileID: null }>(mp);
-    expect(d.verified).toBe(false);
-    expect(d.qrFileID).toBe(null);
+    if (isVerifiedRole(currentRole)) {
+      expect(cloud.error).toBeUndefined();
+      expect(cloud.fileID === null || typeof cloud.fileID === 'string').toBe(true);
+      await navTo(mp, '/pages/group-qrcode/group-qrcode');
+      await waitFor(async () => (await pageData<boolean>(mp, 'verified')) === true);
+      await waitFor(async () => {
+        const cur = await pageData<{ verified: boolean; loading: boolean; qrFileID: string | null }>(mp);
+        return cur.verified === true && cur.loading === false && cur.qrFileID === (cloud.fileID || null);
+      });
+      const d = await pageData<{ verified: boolean; qrFileID: string | null }>(mp);
+      expect(d.verified).toBe(true);
+      expect(d.qrFileID).toBe(cloud.fileID || null);
+    } else {
+      expect(cloud.error).toBe('forbidden');
+      await navTo(mp, '/pages/group-qrcode/group-qrcode');
+      await waitFor(async () => (await pageData<boolean>(mp, 'verified')) === false);
+      const d = await pageData<{ verified: boolean; qrFileID: null }>(mp);
+      expect(d.verified).toBe(false);
+      expect(d.qrFileID).toBe(null);
+    }
   }, T);
 
-  it('mine 菜单角色化（normal）：认证/群入口在位，管理后台不出现', async () => {
+  it('mine 菜单角色化：认证/群入口在位，管理后台仅 admin 出现', async () => {
     await mp.switchTab('/pages/mine/mine');
     await waitFor(async () => !!(await pageData<unknown>(mp, 'user')));
     const menus = await pageData<{ id: string }[]>(mp, 'menus');
-    expect(menus.map((m) => m.id)).toEqual([
-      'edit', 'album', 'story', 'tags', 'preview', 'dna', 'verify', 'group', 'settings',
-    ]);
-    // 缓存登录态确认后 menus 不含 admin（页面 data 层断言，等价 UI 不可见）
+    expect(menus.map((m) => m.id)).toEqual(expectedMenuIds(currentRole));
+    const pageUser = await pageData<{ role: string }>(mp, 'user');
+    expect(pageUser.role).toBe(currentRole);
+    // 缓存登录态与当前角色一致（页面 data 层断言，等价 UI 按角色展示）
     const user = await runInApp<{ role: string }>(mp, () => wx.getStorageSync('j4l_user'));
-    expect(user.role).toBe('normal');
+    expect(user.role).toBe(currentRole);
   }, T);
 });

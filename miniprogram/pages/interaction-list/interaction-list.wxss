@@ -16,9 +16,9 @@
   height: 88rpx;
   border-radius: 50%;
   overflow: hidden;
-  background: var(--color-primary-light, #fff1f2);
-  --td-avatar-bg-color: var(--color-primary-light, #fff1f2);
-  --td-avatar-content-color: var(--color-primary, #ff5a5f);
+  background: var(--color-primary-light, #FBF0ED);
+  --td-avatar-bg-color: var(--color-primary-light, #FBF0ED);
+  --td-avatar-content-color: var(--color-primary, #B05248);
   flex-shrink: 0;
 }
 .message__body {

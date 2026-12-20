@@ -46,7 +46,7 @@ Page({
         title: '注销账号',
         content: '注销将删除你的全部资料（含相册与语音故事），不可恢复。确定继续吗？',
         confirmText: '仍要注销',
-        confirmColor: '#FF5A5F',
+        confirmColor: '#B05248',
         success: async (r) => {
           if (!r.confirm) return;
           const res = await callFunction('deleteAccount');

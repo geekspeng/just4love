@@ -17,9 +17,9 @@
   border-radius: 999rpx;
 }
 .admin__tab--on {
-  color: var(--color-primary, #FF5A5F);
+  color: var(--color-primary, #B05248);
   font-weight: 600;
-  background: var(--color-primary-light, #fff1f2);
+  background: var(--color-primary-light, #FBF0ED);
 }
 .admin__card {
   margin-bottom: 24rpx;

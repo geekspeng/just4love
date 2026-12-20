@@ -32,18 +32,18 @@ async function textsFor(list) {
 }
 
 describe('pages/message 通知文案', () => {
-  test('授权/结果字段文案：dna → 恋爱 DNA 详情、asset → 资产信息、缺省 → 联系方式', async () => {
+  test('授权/结果字段文案：统一 all → 隐私信息，兼容旧 field 与兜底', async () => {
     const texts = await textsFor([
-      { _id: '1', type: 'consent_request', payload: { field: 'dna', nickname: '小鱼' }, read: false },
-      { _id: '2', type: 'consent_result', payload: { field: 'dna', status: 'approved' }, read: false },
-      { _id: '3', type: 'consent_request', payload: { field: 'asset', nickname: '小鱼' }, read: false },
+      { _id: '1', type: 'consent_request', payload: { field: 'all', nickname: '小鱼' }, read: false },
+      { _id: '2', type: 'consent_result', payload: { field: 'all', status: 'approved' }, read: false },
+      { _id: '3', type: 'consent_request', payload: { field: 'dna', nickname: '小鱼' }, read: false },
       { _id: '4', type: 'consent_request', payload: { field: 'contact', nickname: '小鱼' }, read: false },
       { _id: '5', type: 'consent_result', payload: { field: 'asset', status: 'revoked' }, read: false },
     ]);
     expect(texts).toEqual([
-      '小鱼 申请查看你的恋爱 DNA 详情',
-      '你的恋爱 DNA 详情申请：已同意，对方现在可查看',
-      '小鱼 申请查看你的资产信息',
+      '小鱼 申请查看你的隐私信息（联系方式、资产信息与恋爱 DNA 分析结果）',
+      '你的隐私信息申请：已同意，对方现在可查看',
+      '小鱼 申请查看你的恋爱 DNA 分析结果',
       '小鱼 申请查看你的联系方式',
       '你的资产信息申请：已撤销',
     ]);

@@ -1,7 +1,8 @@
 // getProfileDetail 云函数 —— 资料详情：登录/配额校验 + 查看日志 + 按角色裁剪隐私
 // 入参 { profileId }，返回见数据契约（login required / not found / quota exceeded / 成功 VO）。
 // 配额 = 当日不同嘉宾数（quota_counters 原子计数准入；view_logs 记录复看去重与「谁看过我」）。
-// 管理员与本人直看隐私明文且不写日志；其余角色隐私整段剔除（P3 授权流激活）。
+// 本人直看隐私明文且不写日志；其他人（含管理员）默认隐藏隐私，仅按授权子段解锁；
+// 管理员不限次且不写日志（避免污染 P3「谁看过我」）。
 // 注意：模块顶层不得 require('wx-server-sdk')（集成测试直接 require 本文件）。
 
 // === 恋爱 DNA 纯逻辑（submitDna / listProfiles / getProfileDetail 三处同步副本）===
@@ -177,13 +178,23 @@ function toFullVO(p, role) {
   return vo;
 }
 
-// 非 self/admin 视角：按 consents 状态组装 consents 响应（含 dna）与解锁的隐私子段
+// 他人视角：按 consents 状态组装 consents 响应（含 dna）与解锁的隐私子段
 async function buildConsentView(db, openid, target) {
   const arr = await db.collection('consents')
     .where({ requesterOpenid: openid, ownerOpenid: target.openid }).get();
   const status = { contact: 'none', asset: 'none', dna: 'none' };
+  let allStatus = null;
   for (const c of arr.data) {
+    if (c.field === 'all') {
+      allStatus = c.status; // 统一授权：一次同意/拒绝/撤销覆盖三项
+      continue;
+    }
     if (Object.prototype.hasOwnProperty.call(status, c.field)) status[c.field] = c.status;
+  }
+  if (allStatus) {
+    status.contact = allStatus;
+    status.asset = allStatus;
+    status.dna = allStatus;
   }
   const privacy = {};
   const src = target.privacy || {};
@@ -218,7 +229,7 @@ function buildDnaDetail(dna, bank) {
   return { axes: dna.axes || {}, answers };
 }
 
-// 组装返回 VO：已授权隐私子段 + （dna 授权/本人/管理员）dnaDetail
+// 组装返回 VO：已授权隐私子段 + dna 授权后的 dnaDetail
 async function withConsentExtras(vo, cv, target, db) {
   if (cv.privacy) vo.privacy = cv.privacy;
   if (cv.status.dna === 'approved' && target.dna) {
@@ -284,12 +295,13 @@ async function getProfileDetailByOpenid(openid, profileId, db) {
       consents: { contact: 'approved', asset: 'approved', dna: 'approved' }, match: null,
     };
   }
-  // 管理员：不限、隐私明文、不写日志（避免污染 P3「谁看过我」）
+  // 管理员：不限次、不写日志（避免污染 P3「谁看过我」）；他人隐私与 DNA 同样按授权解锁
   if (me.role === 'admin') {
-    const vo = await withOwnDnaDetail(toFullVO(target, targetRole), target, db);
+    const cv = await buildConsentView(db, openid, target);
+    const vo = await withConsentExtras(toCardVO(target, targetRole), cv, target, db);
     return {
       profile: vo, verified: isVerified, self: false, quota: { used: 0, limit: -1 },
-      consents: { contact: 'approved', asset: 'approved', dna: 'approved' },
+      consents: cv.status,
       match: myProfile ? dnaComputeMatch(myProfile, target) : null,
     };
   }

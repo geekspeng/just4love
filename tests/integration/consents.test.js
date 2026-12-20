@@ -27,19 +27,32 @@ describe('cloudfunctions/requestConsent', () => {
     expect(await requestConsentByOpenid('o-a', 'pA', 'contact', db)).toEqual({ error: 'cannot request self' });
   });
 
-  test('首次申请：pending + owner 收 consent_request 通知（含 consentId/field/快照）', async () => {
+  test('首次申请：统一为一条 field=all 授权，一次同意覆盖三项隐私', async () => {
     const db = seed();
     const res = await requestConsentByOpenid('o-a', 'pB', 'contact', db);
     expect(res).toEqual({ status: 'pending' });
     const docs = await db.collection('consents').where({ requesterOpenid: 'o-a', ownerOpenid: 'o-b' }).get();
     expect(docs.data).toHaveLength(1);
-    expect(docs.data[0].field).toBe('contact');
+    expect(docs.data[0].field).toBe('all');
     const notes = await db.collection('notifications').where({ toOpenid: 'o-b' }).get();
     expect(notes.data).toHaveLength(1);
     expect(notes.data[0].type).toBe('consent_request');
-    expect(notes.data[0].payload.field).toBe('contact');
+    expect(notes.data[0].payload.field).toBe('all');
     expect(notes.data[0].payload.consentId).toBe(docs.data[0]._id);
     expect(notes.data[0].payload.guestNo).toBe('J0001');
+  });
+
+  test('contact/asset/dna/all 与缺省 field 共用同一份授权（不重复通知）', async () => {
+    const db = seed();
+    await requestConsentByOpenid('o-a', 'pB', 'contact', db);
+    const again = await requestConsentByOpenid('o-a', 'pB', 'dna', db);
+    expect(again).toEqual({ status: 'pending', unchanged: true });
+    const docs = await db.collection('consents').where({ requesterOpenid: 'o-a', ownerOpenid: 'o-b' }).get();
+    expect(docs.data).toHaveLength(1);
+    const notes = await db.collection('notifications').where({ toOpenid: 'o-b' }).get();
+    expect(notes.data).toHaveLength(1);
+    expect(await requestConsentByOpenid('o-a', 'pB', undefined, db)).toEqual({ status: 'pending', unchanged: true });
+    expect(await requestConsentByOpenid('o-a', 'pB', 'all', db)).toEqual({ status: 'pending', unchanged: true });
   });
 
   test('pending/approved 幂等（不重复通知）；rejected/revoked 可重新申请', async () => {
@@ -58,16 +71,6 @@ describe('cloudfunctions/requestConsent', () => {
     expect(reapplied).toEqual({ status: 'pending' }); // revoked → 重新申请
     const docs = await db.collection('consents').where({ requesterOpenid: 'o-a' }).get();
     expect(docs.data).toHaveLength(1); // 复用同文档
-  });
-
-  test('field=dna 可申请：落 consents 并通知 owner（payload.field=dna）', async () => {
-    const db = seed();
-    const res = await requestConsentByOpenid('o-a', 'pB', 'dna', db);
-    expect(res).toEqual({ status: 'pending' });
-    const docs = await db.collection('consents').where({ requesterOpenid: 'o-a', ownerOpenid: 'o-b', field: 'dna' }).get();
-    expect(docs.data).toHaveLength(1);
-    const notes = await db.collection('notifications').where({ toOpenid: 'o-b' }).get();
-    expect(notes.data[0].payload.field).toBe('dna');
   });
 });
 
@@ -97,7 +100,7 @@ describe('cloudfunctions/respondConsent', () => {
     const notes = await db.collection('notifications').where({ toOpenid: 'o-a' }).get();
     expect(notes.data).toHaveLength(1);
     expect(notes.data[0].type).toBe('consent_result');
-    expect(notes.data[0].payload).toMatchObject({ field: 'asset', status: 'approved' });
+    expect(notes.data[0].payload).toMatchObject({ field: 'all', status: 'approved' });
   });
 
   test('状态机：reject 仅 pending；revoke 仅 approved；违例 → invalid state', async () => {

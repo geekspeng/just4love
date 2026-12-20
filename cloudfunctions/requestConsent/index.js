@@ -1,10 +1,11 @@
-// requestConsent 云函数 —— 申请查看隐私字段（contact/asset/dna）
-// 入参 { ownerProfileId, field }；返回 { status, unchanged? } 或 { error }。
+// requestConsent 云函数 —— 一次申请查看全部隐私信息（联系方式/资产信息/恋爱 DNA 分析结果）
+// 入参 { ownerProfileId, field? }；field 兼容旧值 contact/asset/dna，统一归一为 all 一条授权。
+// 返回 { status, unchanged? } 或 { error }。
 // 幂等：pending/approved 重复申请原样返回；rejected/revoked 重新申请（复用同文档）。
 // 每次有效申请（新建或重新申请）通知 owner（consent_request）。
 // 注意：模块顶层不得 require('wx-server-sdk')（集成测试直接 require 本文件）。
 
-const FIELDS = ['contact', 'asset', 'dna'];
+const FIELDS = ['all', 'contact', 'asset', 'dna'];
 
 async function notify(db, toOpenid, type, payload) {
   await db.collection('notifications').add({
@@ -13,7 +14,11 @@ async function notify(db, toOpenid, type, payload) {
 }
 
 async function requestConsentByOpenid(openid, ownerProfileId, field, db) {
-  if (FIELDS.indexOf(field) < 0) return { error: 'invalid field' };
+  // 缺省 field 视同统一申请；仅非法字段拒绝
+  if (field !== undefined && field !== null && field !== '' && FIELDS.indexOf(field) < 0) {
+    return { error: 'invalid field' };
+  }
+  field = 'all';
   const meArr = await db.collection('users').where({ openid }).get();
   if (meArr.data.length === 0) return { error: 'login required' };
   const me = meArr.data[0];

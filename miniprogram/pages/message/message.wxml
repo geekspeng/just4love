@@ -1,9 +1,4 @@
 <view class="container message">
-  <view class="card message__entries">
-    <t-cell title="谁看过我" left-icon="browse" arrow hover bind:tap="onOpenInteractions" data-type="view" />
-    <t-cell title="喜欢我的" left-icon="heart-filled" arrow hover bind:tap="onOpenInteractions" data-type="like" />
-  </view>
-
   <view class="message__list">
     <view
       wx:for="{{entries}}"

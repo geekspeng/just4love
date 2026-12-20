@@ -46,8 +46,8 @@
   gap: 8rpx;
   padding: 28rpx;
   color: var(--color-primary);
-  background: #fff8f8;
-  border: 2rpx dashed rgba(255, 90, 95, 0.3);
+  background: #FCF8F6;
+  border: 2rpx dashed rgba(176, 82, 72, 0.3);
   border-radius: var(--radius-card);
   box-sizing: border-box;
 }

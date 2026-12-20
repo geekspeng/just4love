@@ -108,7 +108,7 @@ Page({
       wx.showModal({
         title: '强制隐藏资料',
         content: '隐藏后该嘉宾不再出现在遇见列表，直链也不可访问。确定吗？',
-        confirmColor: '#FF5A5F',
+        confirmColor: '#B05248',
         success: async (m) => {
           if (m.confirm) await that.doHandleReport(id, handle);
         },

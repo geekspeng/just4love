@@ -170,6 +170,28 @@ async function warmCloud(): Promise<void> {
   throw new Error('云预热超时（15s 未热）');
 }
 
+// ---- 角色相关断言辅助（同一套 E2E 需同时兼容 admin 与普通/认证账号）----
+
+/** 合法用户角色（normal=普通，verified=认证用户，admin=管理员） */
+export const VALID_ROLES = ['normal', 'verified', 'admin'];
+
+/** 「我的」页菜单 id（分组展平）：普通/认证用户 11 项，管理员在认证与服务组追加「管理后台」共 12 项 */
+export const NORMAL_MENU_IDS = [
+  'view', 'like', 'edit', 'album', 'story', 'tags', 'preview', 'dna', 'verify', 'group', 'settings',
+];
+export const ADMIN_MENU_IDS = [
+  'view', 'like', 'edit', 'album', 'story', 'tags', 'preview', 'dna', 'verify', 'group', 'admin', 'settings',
+];
+
+export function expectedMenuIds(role?: string | null): string[] {
+  return role === 'admin' ? ADMIN_MENU_IDS.slice() : NORMAL_MENU_IDS.slice();
+}
+
+/** 群码/认证可见角色（getGroupQr 与 group-qrcode 页同口径） */
+export function isVerifiedRole(role?: string | null): boolean {
+  return role === 'verified' || role === 'admin';
+}
+
 /** 门面对象：测试文件直接用到的仅 evaluate(fn, ...args) 与 switchTab(url) 两个方法 */
 export interface MiniProgram {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

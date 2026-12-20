@@ -1,6 +1,7 @@
 /**
  * P2 遇见：浏览与配额 E2E —— 真实云函数全链路（App 级通道，遵守 e2e-test skill）
- * 覆盖：列表脱敏 VO / 筛选数据流 / 本人详情（隐私明文不占配额）/ 游客登录引导 / 收尾恢复登录态。
+ * 覆盖：列表脱敏 VO / 筛选数据流 / 本人详情（隐私明文不占配额）/ 游客登录引导（模拟未登录响应，
+ * 不真实删除当前测试账号/资料）/ 收尾登录态保持。
  * 前置：listProfiles、getProfileDetail、setupDb 已部署且 setupDb 已调用（beforeAll 幂等兜底）。
  * 文件内 wait/waitFor/callCloud 等 helper 与 p1-profile.test.ts 同款（该文件刻意不抽公共模块，
  * 保持每个 e2e 文件自包含可独跑；此处复制沿用同一约定）。
@@ -131,16 +132,44 @@ describe('P2 遇见：浏览与配额 E2E（真实云函数）', () => {
     expect(d.profile.basic.nickname).toBeTruthy();
   }, T);
 
-  it('游客详情：deleteAccount 构造无档态 → 登录引导', async () => {
-    const removed = await callCloud(mp, 'deleteAccount', {});
-    expect(removed && removed.deleted).toBe(true);
-    await navTo(mp, '/pages/profile-detail/profile-detail?id=whatever');
-    await waitFor(async () => (await pageData<boolean>(mp, 'needLogin')) === true);
-    expect(await pageData<boolean>(mp, 'needLogin')).toBe(true);
+  it('游客详情：模拟未登录响应 → 登录引导（不破坏真实测试账号）', async () => {
+    // 不能真实调用 deleteAccount：全量 E2E 会清掉当前登录的 admin/普通账号及其资料，
+    // 角色适配因此失效。这里仅在 App 级临时替换 wx.cloud.callFunction，让
+    // getProfileDetail 返回云函数真实的游客守卫响应（集成测试覆盖
+    // {error:'login required'}），其余云调用透传；finally 恢复原函数。
+    await runInApp(mp, () => {
+      const cloud = wx.cloud;
+      const g = getApp().globalData;
+      g.__j4lOrigCallFunction = cloud.callFunction;
+      cloud.callFunction = (opts) => {
+        if (opts && opts.name === 'getProfileDetail') {
+          return Promise.resolve({ result: { error: 'login required' } });
+        }
+        return g.__j4lOrigCallFunction.call(cloud, opts);
+      };
+      return true;
+    });
+    try {
+      await navTo(mp, '/pages/profile-detail/profile-detail?id=whatever');
+      await waitFor(async () => (await pageData<boolean>(mp, 'needLogin')) === true);
+      expect(await pageData<boolean>(mp, 'needLogin')).toBe(true);
+    } finally {
+      await runInApp(mp, () => {
+        const cloud = wx.cloud;
+        const g = getApp().globalData;
+        if (g.__j4lOrigCallFunction) {
+          cloud.callFunction = g.__j4lOrigCallFunction;
+          delete g.__j4lOrigCallFunction;
+        }
+        return true;
+      });
+    }
   }, T);
 
-  it('收尾：login 重建用户档，恢复环境（资料可由 p1 用例重建）', async () => {
+  it('收尾：登录态与账号未被游客用例破坏', async () => {
     const res = await callCloud(mp, 'login', {});
     expect(res && res.user && res.user.userId).toBeTruthy();
+    expect(res.user.guestNo).toMatch(/^J\d{4}$/);
+    expect(res.user.role).toBeTruthy();
   }, T);
 });

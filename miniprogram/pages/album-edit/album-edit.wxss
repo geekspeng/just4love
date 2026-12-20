@@ -35,9 +35,9 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  border: 2rpx dashed rgba(255, 90, 95, 0.35);
+  border: 2rpx dashed rgba(176, 82, 72, 0.35);
   border-radius: 20rpx;
-  background: #fff8f8;
+  background: #FCF8F6;
   box-sizing: border-box;
   color: var(--color-primary);
 }

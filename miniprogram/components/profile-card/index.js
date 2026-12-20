@@ -79,6 +79,7 @@ Component({
     showActions: { type: Boolean, value: false },
     verified: { type: Boolean, value: false },
     compact: { type: Boolean, value: false },
+    dnaAxes: { type: Array, value: [] },
   },
   data: {
     infoRows: [],
@@ -121,7 +122,21 @@ Component({
       const story = this.data.storyList[idx];
       if (!story || !story.audioFileID) return;
       if (typeof wx === 'undefined' || typeof wx.createInnerAudioContext !== 'function') return;
-      if (!this._audio) this._audio = wx.createInnerAudioContext();
+      if (!this._audio) {
+        this._audio = wx.createInnerAudioContext();
+        // 自然播完/播放失败复位按钮状态，避免列表卡片一直显示「播放中」
+        if (typeof this._audio.onEnded === 'function') {
+          this._audio.onEnded(() => this.setData({ playingIndex: -1 }));
+        }
+        if (typeof this._audio.onError === 'function') {
+          this._audio.onError(() => {
+            this.setData({ playingIndex: -1 });
+            if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') {
+              wx.showToast({ title: '语音播放失败，请稍后再试', icon: 'none' });
+            }
+          });
+        }
+      }
       if (this.data.playingIndex === idx) {
         this._audio.stop();
         this.setData({ playingIndex: -1 });

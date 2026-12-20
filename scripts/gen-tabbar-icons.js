@@ -2,7 +2,7 @@
 // scripts/gen-tabbar-icons.js —— 生成 just4love tabBar 图标（6 张 PNG，81×81，透明背景）
 //
 // 纯 Node 实现（仅内置 zlib），无需 Python/Pillow：4× 超采样绘制后盒式降采样得到抗锯齿软边。
-// 三个 tab 各两种状态（默认灰 #999999 / 选中主题粉 #FF5A5F）：
+// 三个 tab 各两种状态（默认灰 #999999 / 选中暖陶红 #B05248）：
 //   - recommend: 心形（双圆 + 三角）
 //   - message:   圆角对话框 + 尾巴 + 三个白点
 //   - mine:      人形（头 + 肩）
@@ -18,7 +18,7 @@ const SS = 4; // 超采样倍数
 const DEFAULT_OUT = path.join(__dirname, '..', 'miniprogram', 'assets', 'tabbar');
 
 const COLOR_DEFAULT = [153, 153, 153]; // #999999
-const COLOR_SELECTED = [255, 90, 95]; // #FF5A5F 主题粉
+const COLOR_SELECTED = [176, 82, 72]; // #B05248 暖陶红
 const COLOR_DOT = [255, 255, 255];
 
 function inCircle(x, y, cx, cy, r) {

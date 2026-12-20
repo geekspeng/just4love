@@ -124,33 +124,52 @@ describe('components/profile-card 相册与故事', () => {
     comp.detach();
   });
 
-  test('头部渲染「播放语音介绍」，点击播放第一条故事', () => {
+  test('头部语音介绍：图标+文案 pill，点击播放第一条并切换为播放中律动图标', () => {
     const audio = { src: '', play: jest.fn(), stop: jest.fn(), destroy: jest.fn() };
-    wx.createInnerAudioContext.mockReturnValueOnce(audio);
+    wx.createInnerAudioContext.mockReturnValue(audio);
     const comp = render({ profile: withMedia });
     const head = comp.querySelector('.pc__head');
     expect(head.dom.textContent).toContain('播放语音介绍');
+    expect(comp.dom.innerHTML).not.toContain('▶');
+    const voice = comp.querySelector('.pc__voice');
+    expect(voice).toBeTruthy();
+    expect(voice.dom.innerHTML).toContain('pc__voice-icon');
+    expect(voice.dom.innerHTML).toContain('pc__voice-play');
     comp.instance.onPlayStory({ currentTarget: { dataset: { index: 0 } } });
     expect(audio.src).toBe('cloud://s1.mp3');
     expect(comp.data.playingIndex).toBe(0);
+    const playing = comp.querySelector('.pc__voice--playing');
+    expect(playing).toBeTruthy();
+    expect(playing.dom.innerHTML).toContain('pc__voice-bars');
+    expect(playing.dom.textContent).toContain('播放中');
     comp.detach();
   });
 
-  test('故事区渲染话题；点播放创建音频并播第一条，再点同一条停止', () => {
+  test('故事区渲染话题；点播放创建音频并播第一条，再点同一条停止（圆形图标按钮）', () => {
     const audio = { src: '', play: jest.fn(), stop: jest.fn(), destroy: jest.fn() };
     wx.createInnerAudioContext.mockReturnValue(audio);
     const comp = render({ profile: withMedia });
     const stories = comp.querySelector('.pc__stories');
     expect(stories.dom.textContent).toContain('我的周末');
+    expect(stories.dom.textContent).not.toContain('▶');
+    expect(stories.dom.textContent).not.toContain('■');
+    const btn = comp.querySelector('.pc__story-voice');
+    expect(btn).toBeTruthy();
+    expect(btn.dom.innerHTML).toContain('pc__story-play');
 
     comp.instance.onPlayStory({ currentTarget: { dataset: { index: 0 } } });
     expect(audio.src).toBe('cloud://s1.mp3');
     expect(audio.play).toHaveBeenCalledTimes(1);
     expect(comp.data.playingIndex).toBe(0);
+    const playing = comp.querySelector('.pc__story-voice--playing');
+    expect(playing).toBeTruthy();
+    expect(playing.dom.innerHTML).toContain('pc__story-bars');
 
     comp.instance.onPlayStory({ currentTarget: { dataset: { index: 0 } } });
     expect(audio.stop).toHaveBeenCalledTimes(1);
     expect(comp.data.playingIndex).toBe(-1);
+    expect(comp.querySelector('.pc__story-voice--playing')).toBeFalsy();
+    expect(comp.querySelector('.pc__story-voice').dom.innerHTML).toContain('pc__story-play');
     comp.detach();
   });
 
@@ -192,6 +211,25 @@ describe('components/profile-card 恋爱 DNA 与匹配度', () => {
     expect(html).not.toContain('匹配度');
     comp.detach();
   });
+
+  test('传入 dnaAxes 时与概要在同一「恋爱 DNA」区块展示，且不出现题目答案', () => {
+    const comp = render({
+      profile: Object.assign({}, FULL, {
+        dna: { level: 1, type: 'ENFP', typeLabel: '热情灵感家' },
+      }),
+      dnaAxes: [
+        { label: 'EI', text: '外向 E 3 · 内向 I 0' },
+        { label: 'SN', text: '实感 S 3 · 直觉 N 0' },
+      ],
+    });
+    const html = comp.dom.innerHTML;
+    expect(html.split('恋爱 DNA').length - 1).toBe(1);
+    expect(html).toContain('pc__dna-axes');
+    expect(html).toContain('外向 E 3 · 内向 I 0');
+    expect(html).not.toContain('question');
+    expect(html).not.toContain('answerLabel');
+    comp.detach();
+  });
 });
 
 describe('components/profile-card 紧凑列表模式', () => {
@@ -216,6 +254,76 @@ describe('components/profile-card 紧凑列表模式', () => {
     expect(html).toContain('pc__media');
     expect(html).not.toContain('关于我');
     expect(html).not.toContain('希望你成熟稳重');
+    comp.detach();
+  });
+
+  test('紧凑列表语音按钮：位于卡片右上角，纯图标呈现且播放/停止状态切换', () => {
+    const audio = { src: '', play: jest.fn(), stop: jest.fn(), destroy: jest.fn() };
+    wx.createInnerAudioContext.mockReturnValue(audio);
+    const comp = render({ profile: COMPACT, verified: true, compact: true });
+
+    const top = comp.querySelector('.pcc__top');
+    expect(top).not.toBeNull();
+    let voice = comp.querySelector('.pcc__voice');
+    expect(voice).not.toBeNull();
+    expect(top.dom.innerHTML).toContain('pcc__voice');
+    expect(voice.dom.innerHTML).toContain('pcc__voice-icon');
+    expect(voice.dom.innerHTML).toContain('pcc__voice-play');
+    expect(voice.dom.innerHTML).not.toContain('pcc__voice-copy');
+    expect(voice.dom.textContent).not.toContain('语音介绍');
+    expect(voice.dom.textContent).not.toContain('播放中');
+    expect(comp.querySelector('.pcc__footer')).toBeFalsy();
+    expect(comp.querySelector('.pcc__chevron')).toBeFalsy();
+    const albumBadge = comp.querySelector('.pcc__album-badge');
+    expect(albumBadge).toBeTruthy();
+    expect(albumBadge.dom.textContent).toContain('2 张生活照');
+
+    comp.instance.onPlayStory({ currentTarget: { dataset: { index: 0 } } });
+    voice = comp.querySelector('.pcc__voice');
+    expect(comp.querySelector('.pcc__voice--playing')).not.toBeNull();
+    expect(voice.dom.innerHTML).toContain('pcc__voice-bars');
+
+    comp.instance.onPlayStory({ currentTarget: { dataset: { index: 0 } } });
+    voice = comp.querySelector('.pcc__voice');
+    expect(voice.dom.innerHTML).toContain('pcc__voice-play');
+    expect(comp.data.playingIndex).toBe(-1);
+    comp.detach();
+  });
+
+  test('无语音故事时不渲染右上角语音按钮', () => {
+    const comp = render({
+      profile: Object.assign({}, COMPACT, { stories: [] }),
+      verified: true,
+      compact: true,
+    });
+    expect(comp.querySelector('.pcc__voice')).toBeFalsy();
+    expect(comp.querySelector('.pcc__album-badge')).toBeTruthy();
+    comp.detach();
+  });
+
+  test('语音自然结束或播放失败时复位播放状态', () => {
+    wx.showToast.mockClear();
+    const audio = {
+      src: '', play: jest.fn(), stop: jest.fn(), destroy: jest.fn(),
+      onEnded: jest.fn(), onError: jest.fn(),
+    };
+    audio.onEnded.mockImplementation((cb) => { audio.endedCb = cb; });
+    audio.onError.mockImplementation((cb) => { audio.errorCb = cb; });
+    wx.createInnerAudioContext.mockReturnValue(audio);
+    const comp = render({ profile: COMPACT, verified: true, compact: true });
+
+    comp.instance.onPlayStory({ currentTarget: { dataset: { index: 0 } } });
+    expect(comp.data.playingIndex).toBe(0);
+    expect(audio.endedCb).toBeDefined();
+    expect(audio.errorCb).toBeDefined();
+    audio.endedCb();
+    expect(comp.data.playingIndex).toBe(-1);
+
+    comp.instance.onPlayStory({ currentTarget: { dataset: { index: 0 } } });
+    expect(comp.data.playingIndex).toBe(0);
+    audio.errorCb();
+    expect(comp.data.playingIndex).toBe(-1);
+    expect(wx.showToast).toHaveBeenCalledWith(expect.objectContaining({ title: expect.stringContaining('语音播放失败') }));
     comp.detach();
   });
 

@@ -94,13 +94,33 @@ describe('cloudfunctions/getProfileDetail', () => {
     expect(logs.data).toHaveLength(0);
   });
 
-  test('管理员：不限次、隐私明文、不写 view_logs', async () => {
+  test('管理员：不限次、不写 view_logs；他人隐私默认隐藏，需授权解锁', async () => {
     const db = seed();
     const res = await getProfileDetailByOpenid('o-admin', 'p-o-t3', db);
     expect(res.quota).toEqual({ used: 0, limit: -1 });
-    expect(res.profile.privacy.asset.house).toBe('有房无贷');
+    expect(res.profile.privacy).toBeUndefined();
+    expect(res.consents).toEqual({ contact: 'none', asset: 'none', dna: 'none' });
     const logs = await db.collection('view_logs').where({ viewerOpenid: 'o-admin' }).get();
     expect(logs.data).toHaveLength(0);
+  });
+
+  test('管理员查看他人资料同样按授权解锁隐私与 dnaDetail，approved 子段才返回', async () => {
+    const db = await dnaSeed();
+    const before = await getProfileDetailByOpenid('o-admin', 'p-o-t3', db);
+    expect(before.profile.privacy).toBeUndefined();
+    expect(before.profile.dnaDetail).toBeUndefined();
+    expect(before.consents).toEqual({ contact: 'none', asset: 'none', dna: 'none' });
+
+    await db.collection('consents').add({
+      data: { requesterOpenid: 'o-admin', ownerOpenid: 'o-t3', field: 'contact', status: 'approved', createdAt: '2026-08-01T00:00:00Z', updatedAt: '2026-08-01T00:00:00Z', decidedAt: '2026-08-01T00:00:00Z' },
+    });
+    await db.collection('consents').add({
+      data: { requesterOpenid: 'o-admin', ownerOpenid: 'o-t3', field: 'dna', status: 'approved', createdAt: '2026-08-01T00:00:00Z', updatedAt: '2026-08-01T00:00:00Z', decidedAt: '2026-08-01T00:00:00Z' },
+    });
+    const after = await getProfileDetailByOpenid('o-admin', 'p-o-t3', db);
+    expect(after.consents).toEqual({ contact: 'approved', asset: 'none', dna: 'approved' });
+    expect(after.profile.privacy).toEqual({ contact: { phone: '13800000000', wechat: 'wx-abc' } });
+    expect(after.profile.dnaDetail.axes.EI).toEqual({ E: 3, I: 0 });
   });
 
   test('普通用户：config 覆盖配额（normal=2），首看/复看/超额/日志写入', async () => {
@@ -207,12 +227,12 @@ describe('cloudfunctions/getProfileDetail', () => {
     expect(notes.data).toHaveLength(0);
   });
 
-  test('consents 状态响应：self/admin 恒 approved；普通用户默认 none', async () => {
+  test('consents 状态响应：本人恒 approved；管理员/普通用户默认 none', async () => {
     const db = seed({ normal: 5, verified: 15 });
     const self = await getProfileDetailByOpenid('o-owner', 'p-o-owner', db);
     expect(self.consents).toEqual({ contact: 'approved', asset: 'approved', dna: 'approved' });
     const admin = await getProfileDetailByOpenid('o-admin', 'p-o-t3', db);
-    expect(admin.consents).toEqual({ contact: 'approved', asset: 'approved', dna: 'approved' });
+    expect(admin.consents).toEqual({ contact: 'none', asset: 'none', dna: 'none' });
     const normal = await getProfileDetailByOpenid('o-normal', 'p-o-t3', db);
     expect(normal.consents).toEqual({ contact: 'none', asset: 'none', dna: 'none' });
     expect(normal.profile.privacy).toBeUndefined();
@@ -273,7 +293,7 @@ describe('cloudfunctions/getProfileDetail', () => {
     expect(admin.match).toBeNull();
   });
 
-  test('本人/管理员直看 dnaDetail（答案含题面与所选文案）；self/admin consents.dna=approved', async () => {
+  test('本人直看 dnaDetail（答案含题面与所选文案）；管理员需授权后才有 dnaDetail', async () => {
     const db = await dnaSeed();
     const self = await getProfileDetailByOpenid('o-owner', 'p-o-owner', db);
     expect(self.profile.dnaDetail.answers).toHaveLength(12);
@@ -281,9 +301,10 @@ describe('cloudfunctions/getProfileDetail', () => {
     expect(typeof self.profile.dnaDetail.answers[0].question).toBe('string');
     expect(typeof self.profile.dnaDetail.answers[0].answerLabel).toBe('string');
     expect(self.profile.dnaDetail.axes.EI).toEqual({ E: 3, I: 0 });
+    expect(self.consents.dna).toBe('approved');
     const admin = await getProfileDetailByOpenid('o-admin', 'p-o-t3', db);
-    expect(admin.profile.dnaDetail.answers).toHaveLength(12);
-    expect(admin.consents.dna).toBe('approved');
+    expect(admin.profile.dnaDetail).toBeUndefined();
+    expect(admin.consents.dna).toBe('none');
   });
 
   test('dna 授权：approved 解锁 dnaDetail，rejected/revoked 不解锁', async () => {
@@ -302,20 +323,46 @@ describe('cloudfunctions/getProfileDetail', () => {
     expect(again.profile.dnaDetail).toBeUndefined();
   });
 
-  test('dna 授权全链路：requestConsent → approve → 详情解锁 dnaDetail → revoke → 重新隐藏', async () => {
+  test('统一授权全链路：一次 requestConsent/approve 同时解锁联系方式、资产与 dnaDetail；revoke 全部隐藏', async () => {
     const db = await dnaSeed();
-    const req = await requestConsentByOpenid('o-normal', 'p-o-t3', 'dna', db);
+    const req = await requestConsentByOpenid('o-normal', 'p-o-t3', 'contact', db);
     expect(req).toEqual({ status: 'pending' });
+    const pending = await getProfileDetailByOpenid('o-normal', 'p-o-t3', db);
+    expect(pending.consents).toEqual({ contact: 'pending', asset: 'pending', dna: 'pending' });
+    expect(pending.profile.privacy).toBeUndefined();
+    expect(pending.profile.dnaDetail).toBeUndefined();
+
     const doc = (await db.collection('consents')
-      .where({ requesterOpenid: 'o-normal', ownerOpenid: 'o-t3', field: 'dna' }).get()).data[0];
+      .where({ requesterOpenid: 'o-normal', ownerOpenid: 'o-t3', field: 'all' }).get()).data[0];
     expect(doc).toBeTruthy();
     expect(await respondConsentByOpenid(db, 'o-t3', doc._id, 'approve')).toEqual({ status: 'approved' });
     const approved = await getProfileDetailByOpenid('o-normal', 'p-o-t3', db);
-    expect(approved.consents.dna).toBe('approved');
+    expect(approved.consents).toEqual({ contact: 'approved', asset: 'approved', dna: 'approved' });
+    expect(approved.profile.privacy.contact.phone).toBe('13800000000');
+    expect(approved.profile.privacy.asset.income).toBe('10-20万');
+    expect(approved.profile.dnaDetail.axes.EI).toEqual({ E: 3, I: 0 });
+
+    expect(await respondConsentByOpenid(db, 'o-t3', doc._id, 'revoke')).toEqual({ status: 'revoked' });
+    const revoked = await getProfileDetailByOpenid('o-normal', 'p-o-t3', db);
+    expect(revoked.consents).toEqual({ contact: 'revoked', asset: 'revoked', dna: 'revoked' });
+    expect(revoked.profile.privacy).toBeUndefined();
+    expect(revoked.profile.dnaDetail).toBeUndefined();
+  });
+
+  test('统一授权 all 全链路：requestConsent → approve → 详情解锁 → revoke → 重新隐藏', async () => {
+    const db = await dnaSeed();
+    const req = await requestConsentByOpenid('o-normal', 'p-o-t3', 'all', db);
+    expect(req).toEqual({ status: 'pending' });
+    const doc = (await db.collection('consents')
+      .where({ requesterOpenid: 'o-normal', ownerOpenid: 'o-t3', field: 'all' }).get()).data[0];
+    expect(doc).toBeTruthy();
+    expect(await respondConsentByOpenid(db, 'o-t3', doc._id, 'approve')).toEqual({ status: 'approved' });
+    const approved = await getProfileDetailByOpenid('o-normal', 'p-o-t3', db);
+    expect(approved.consents).toEqual({ contact: 'approved', asset: 'approved', dna: 'approved' });
     expect(approved.profile.dnaDetail.answers).toHaveLength(12);
     expect(await respondConsentByOpenid(db, 'o-t3', doc._id, 'revoke')).toEqual({ status: 'revoked' });
     const revoked = await getProfileDetailByOpenid('o-normal', 'p-o-t3', db);
-    expect(revoked.consents.dna).toBe('revoked');
+    expect(revoked.consents).toEqual({ contact: 'revoked', asset: 'revoked', dna: 'revoked' });
     expect(revoked.profile.dnaDetail).toBeUndefined();
   });
 });

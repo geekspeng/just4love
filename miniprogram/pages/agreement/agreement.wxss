@@ -11,7 +11,7 @@
   width: 8rpx;
   height: 32rpx;
   border-radius: 999rpx;
-  background: linear-gradient(180deg, #ff8d96, #ff5a5f);
+  background: linear-gradient(180deg, #C97D6E, #B05248);
   margin-right: 14rpx;
 }
 .agreement__p {

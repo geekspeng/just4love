@@ -3,15 +3,15 @@
   align-items: center;
   padding: 40rpx 32rpx;
   border-radius: 32rpx;
-  background: linear-gradient(135deg, #ff7e87 0%, #ff5a5f 62%, #ff8a65 100%);
-  box-shadow: 0 16rpx 40rpx rgba(255, 90, 95, 0.24);
+  background: linear-gradient(135deg, #B3574C 0%, #B05248 62%, #934036 100%);
+  box-shadow: 0 16rpx 40rpx rgba(176, 82, 72, 0.24);
   color: #ffffff;
 }
 .mine__avatar {
   width: 128rpx;
   height: 128rpx;
   border-radius: 50%;
-  background: #fff0f1;
+  background: #FBEFEC;
   border: 4rpx solid rgba(255, 255, 255, 0.85);
   box-shadow: 0 8rpx 20rpx rgba(0, 0, 0, 0.12);
   flex-shrink: 0;
@@ -59,8 +59,30 @@
   margin-left: 12rpx;
   flex-shrink: 0;
 }
-.mine__menus {
+.mine__groups {
   margin-top: 28rpx;
+}
+.mine__group + .mine__group {
+  margin-top: 28rpx;
+}
+.mine__group-title {
+  display: flex;
+  align-items: center;
+  margin: 0 8rpx 12rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  letter-spacing: 1rpx;
+}
+.mine__group-title::before {
+  content: '';
+  width: 6rpx;
+  height: 22rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(180deg, #C97D6E, #B05248);
+  margin-right: 12rpx;
+}
+.mine__menus {
   padding: 8rpx 0;
   overflow: hidden;
   border-radius: var(--radius-card);

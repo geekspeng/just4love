@@ -14,7 +14,7 @@
   width: 8rpx;
   height: 28rpx;
   border-radius: 999rpx;
-  background: linear-gradient(180deg, #ff8d96, #ff5a5f);
+  background: linear-gradient(180deg, #C97D6E, #B05248);
   margin-right: 12rpx;
 }
 .report__types {
@@ -49,8 +49,8 @@
   justify-content: center;
   font-size: 48rpx;
   color: var(--color-primary);
-  border: 2rpx dashed rgba(255, 90, 95, 0.3);
-  background: #fff8f8;
+  border: 2rpx dashed rgba(176, 82, 72, 0.3);
+  background: #FCF8F6;
   box-sizing: border-box;
 }
 .report__hint {

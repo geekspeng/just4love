@@ -176,6 +176,7 @@ Component({
 
     onApply() {
       this.triggerEvent('change', { filter: this.buildFilter() });
+      this.setData({ expanded: false }); // 应用后收起面板回到结果列表
     },
 
     onReset() {

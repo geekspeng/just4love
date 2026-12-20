@@ -1,12 +1,16 @@
 /* filter-panel —— 筛选面板（TDesign 组件承载交互视觉，布局样式自绘；
    颜色直接用主题变量：app.wxss 的工具类不穿透组件 styleIsolation） */
 .fp {
+  position: relative;
   background: #ffffff;
   border-radius: var(--radius-card, 28rpx);
   padding: 0 28rpx;
   box-shadow: var(--shadow-card, 0 8rpx 28rpx rgba(29, 33, 41, 0.06));
   border: 1rpx solid rgba(255, 255, 255, 0.9);
   box-sizing: border-box;
+  /* 面板内统一字号：标签 / 区间值 / chip / 城市 tag 26rpx，操作按钮 28rpx */
+  --td-tag-medium-font: 400 26rpx / 40rpx var(--td-font-family, PingFang SC, Microsoft YaHei, Arial Regular);
+  --td-button-medium-font: 600 28rpx / 44rpx var(--td-font-family, PingFang SC, Microsoft YaHei, Arial Regular);
 }
 .fp__bar {
   display: flex;
@@ -18,8 +22,8 @@
   width: 56rpx;
   height: 56rpx;
   border-radius: 18rpx;
-  background: var(--color-primary-light, #fff1f2);
-  color: var(--color-primary, #ff5a5f);
+  background: var(--color-primary-light, #FBF0ED);
+  color: var(--color-primary, #B05248);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -36,23 +40,48 @@
 }
 .fp__bar-reset {
   margin-left: auto;
-  font-size: 24rpx;
+  font-size: 26rpx;
   line-height: 1;
   padding: 12rpx 22rpx;
   border-radius: 999rpx;
-  background: var(--color-primary-light, #fff1f2);
-  color: var(--color-primary, #ff5a5f);
+  background: var(--color-primary-light, #FBF0ED);
+  color: var(--color-primary, #B05248);
+}
+/* 展开时筛选条与下方浮层拼接，底部圆角交给浮层 */
+.fp--open {
+  border-radius: var(--radius-card, 28rpx) var(--radius-card, 28rpx) 0 0;
+}
+/* 下拉浮层：绝对定位以覆盖列表（不占据页面流高度），内部滚动 + 底部操作栏 */
+.fp__dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  max-height: 70vh;
+  background: #ffffff;
+  border-radius: 0 0 var(--radius-card, 28rpx) var(--radius-card, 28rpx);
+  box-shadow: 0 16rpx 36rpx rgba(29, 33, 41, 0.12);
+  overflow: hidden;
+  box-sizing: border-box;
 }
 .fp__body {
-  padding: 8rpx 0 28rpx;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 8rpx 28rpx 28rpx;
   border-top: 1rpx solid #f2f3f5;
+  box-sizing: border-box;
 }
 .fp__group {
   margin-top: 28rpx;
 }
 .fp__label {
   display: block;
-  font-size: 24rpx;
+  font-size: 26rpx;
   font-weight: 500;
   color: var(--color-text-secondary, #86909c);
   margin-bottom: 14rpx;
@@ -63,6 +92,7 @@
   gap: 16rpx;
 }
 .fp__dash {
+  font-size: 26rpx;
   color: var(--color-text-tertiary, #a9b0ba);
 }
 .fp__picker {
@@ -82,8 +112,11 @@
 }
 .fp__actions {
   display: flex;
+  flex-shrink: 0;
   gap: 20rpx;
-  margin-top: 36rpx;
+  padding: 20rpx 28rpx 28rpx;
+  border-top: 1rpx solid #f2f3f5;
+  background: #ffffff;
 }
 .fp__btn {
   flex: 1;

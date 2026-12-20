@@ -3,9 +3,9 @@
   padding: 24rpx;
   font-size: 26rpx;
   text-align: center;
-  background: #fff8f8;
+  background: #FCF8F6;
   border-radius: 24rpx;
-  border: 1rpx solid #ffe4e6;
+  border: 1rpx solid #F3DDD8;
 }
 .preview__tip {
   text-align: center;

@@ -12,6 +12,8 @@ import {
   countSelector,
   runInApp,
   navTo,
+  VALID_ROLES,
+  expectedMenuIds,
   TEST_TIMEOUT as T,
   MiniProgram,
   ConnectedSession,
@@ -102,7 +104,8 @@ describe('P1 登录与资料 E2E（真实云函数）', () => {
     expect(user.userId).toBeTruthy();
     expect(user.openid).toBeTruthy();
     expect(user.guestNo).toMatch(/^J\d{4}$/);
-    expect(user.role).toBe('normal');
+    // 测试号可能是普通账号、认证账号或管理员：只要求是合法角色，后续菜单断言按实际角色适配
+    expect(VALID_ROLES).toContain(user.role);
     // 登录态写入本地缓存（轮询等待异步登录落盘），userId 一致
     let cached: { userId?: string } = {};
     await waitFor(async () => {
@@ -226,11 +229,9 @@ describe('P1 登录与资料 E2E（真实云函数）', () => {
     await mp.switchTab('/pages/recommend/recommend');
     await mp.switchTab('/pages/mine/mine');
     const menus = await pageData<{ id: string; label: string }[]>(mp, 'menus');
-    expect(menus.map((m) => m.id)).toEqual([
-      'edit', 'album', 'story', 'tags', 'preview', 'dna', 'verify', 'group', 'settings',
-    ]);
-    const user = await pageData<{ guestNo: string }>(mp, 'user');
+    const user = await pageData<{ guestNo: string; role: string }>(mp, 'user');
     expect(user.guestNo).toMatch(/^J\d{4}$/);
+    expect(menus.map((m) => m.id)).toEqual(expectedMenuIds(user.role));
     // onShow 的 getMyProfile：资料概览来自云端（前一用例已保存）
     await waitForData(mp, 'profileSummary');
     const summary = await pageData<{ nickname: string }>(mp, 'profileSummary');

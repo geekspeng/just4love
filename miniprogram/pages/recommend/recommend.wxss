@@ -6,6 +6,8 @@
 .recommend__filter {
   display: block;
   margin-bottom: 24rpx;
+  position: relative;
+  z-index: 20;
 }
 .recommend__empty {
   margin-top: 120rpx;

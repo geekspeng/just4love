@@ -1,6 +1,7 @@
 // pages/recommend/recommend.js —— 【遇见】tab：真实列表 + 筛选 + 分页（P2）
 // 数据来自 listProfiles 云函数；卡片 VO 已脱敏（无隐私/身份字段）。
 const { callFunction } = require('../../utils/request.js');
+const { isPassed } = require('../../utils/passed-cache.js');
 
 const PAGE_SIZE = 10;
 
@@ -16,6 +17,16 @@ Page({
 
   onLoad() {
     this.loadList(1);
+  },
+
+  // 从详情页无感返回：立即剔除本地已无感嘉宾（后端 listProfiles 下次也会排除）
+  onShow() {
+    const list = this.data.list;
+    if (!list.length) return;
+    const remain = list.filter((p) => !isPassed(p._id));
+    if (remain.length !== list.length) {
+      this.setData({ list: remain });
+    }
   },
 
   onPullDownRefresh() {

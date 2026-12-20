@@ -1,4 +1,4 @@
-<view class="fp">
+<view class="fp {{expanded ? 'fp--open' : ''}}">
   <view class="fp__bar" bindtap="onToggle">
     <view class="fp__bar-icon"><t-icon name="filter" size="32rpx" /></view>
     <text class="fp__bar-title">筛选</text>
@@ -6,80 +6,85 @@
     <view class="fp__bar-reset" catchtap="onReset">重置</view>
   </view>
 
-  <view class="fp__body" wx:if="{{expanded}}">
-    <!-- 年龄/身高区间：触发行打开共享 t-picker -->
-    <view class="fp__group">
-      <text class="fp__label">年龄</text>
-      <view class="fp__range">
-        <view class="fp__picker" bindtap="onTapRange" data-field="ageMin">{{selAgeMin === '不限' ? '最小不限' : selAgeMin + '岁'}}</view>
-        <text class="fp__dash">—</text>
-        <view class="fp__picker" bindtap="onTapRange" data-field="ageMax">{{selAgeMax === '不限' ? '最大不限' : selAgeMax + '岁'}}</view>
+  <!-- 下拉浮层：绝对定位盖住嘉宾列表，不挤动页面；内容滚动，操作栏固定在浮层底部 -->
+  <view class="fp__dropdown" wx:if="{{expanded}}">
+    <view class="fp__body">
+      <!-- 年龄/身高区间：触发行打开共享 t-picker -->
+      <view class="fp__group">
+        <text class="fp__label">年龄</text>
+        <view class="fp__range">
+          <view class="fp__picker" bindtap="onTapRange" data-field="ageMin">{{selAgeMin === '不限' ? '最小不限' : selAgeMin + '岁'}}</view>
+          <text class="fp__dash">—</text>
+          <view class="fp__picker" bindtap="onTapRange" data-field="ageMax">{{selAgeMax === '不限' ? '最大不限' : selAgeMax + '岁'}}</view>
+        </view>
       </view>
-    </view>
 
-    <view class="fp__group">
-      <text class="fp__label">身高</text>
-      <view class="fp__range">
-        <view class="fp__picker" bindtap="onTapRange" data-field="heightMin">{{selHeightMin === '不限' ? '最小不限' : selHeightMin + 'cm'}}</view>
-        <text class="fp__dash">—</text>
-        <view class="fp__picker" bindtap="onTapRange" data-field="heightMax">{{selHeightMax === '不限' ? '最大不限' : selHeightMax + 'cm'}}</view>
+      <view class="fp__group">
+        <text class="fp__label">身高</text>
+        <view class="fp__range">
+          <view class="fp__picker" bindtap="onTapRange" data-field="heightMin">{{selHeightMin === '不限' ? '最小不限' : selHeightMin + 'cm'}}</view>
+          <text class="fp__dash">—</text>
+          <view class="fp__picker" bindtap="onTapRange" data-field="heightMax">{{selHeightMax === '不限' ? '最大不限' : selHeightMax + 'cm'}}</view>
+        </view>
       </view>
-    </view>
 
-    <!-- 多选维度：学历 / 婚姻状况 / 职业（t-check-tag） -->
-    <view class="fp__group" wx:for="{{chipGroups}}" wx:for-item="group" wx:key="key">
-      <text class="fp__label">{{group.title}}</text>
-      <view class="fp__chips">
-        <t-check-tag
-          wx:for="{{group.items}}"
-          wx:for-item="opt"
-          wx:key="text"
-          content="{{opt.text}}"
-          checked="{{opt.on}}"
-          data-group="{{group.key}}"
-          data-item="{{opt.text}}"
-          bind:change="onToggleSelect"
-        />
+      <!-- 多选维度：学历 / 婚姻状况 / 职业（t-check-tag） -->
+      <view class="fp__group" wx:for="{{chipGroups}}" wx:for-item="group" wx:key="key">
+        <text class="fp__label">{{group.title}}</text>
+        <view class="fp__chips">
+          <t-check-tag
+            wx:for="{{group.items}}"
+            wx:for-item="opt"
+            wx:key="text"
+            content="{{opt.text}}"
+            checked="{{opt.on}}"
+            size="medium"
+            data-group="{{group.key}}"
+            data-item="{{opt.text}}"
+            bind:change="onToggleSelect"
+          />
+        </view>
       </view>
-    </view>
 
-    <!-- 现居地：双列联动 t-picker 选市，t-tag closable 已选 -->
-    <view class="fp__group">
-      <text class="fp__label">现居地</text>
-      <view class="fp__range">
-        <view class="fp__picker" bindtap="onRegionOpen">＋ 添加城市</view>
+      <!-- 现居地：双列联动 t-picker 选市，t-tag closable 已选 -->
+      <view class="fp__group">
+        <text class="fp__label">现居地</text>
+        <view class="fp__range">
+          <view class="fp__picker" bindtap="onRegionOpen">＋ 添加城市</view>
+        </view>
+        <view class="fp__chips" wx:if="{{selCities.length}}">
+          <t-tag
+            wx:for="{{selCities}}"
+            wx:key="*this"
+            theme="primary"
+            variant="light"
+            size="medium"
+            closable
+            data-item="{{item}}"
+            bind:close="onRemoveCity"
+          >{{item}}</t-tag>
+        </view>
       </view>
-      <view class="fp__chips" wx:if="{{selCities.length}}">
-        <t-tag
-          wx:for="{{selCities}}"
-          wx:key="*this"
-          theme="primary"
-          variant="light"
-          closable
-          data-item="{{item}}"
-          bind:close="onRemoveCity"
-        >{{item}}</t-tag>
-      </view>
-    </view>
 
-    <!-- 故事匹配：话题 / 类型单选（复用共享单列 t-picker） -->
-    <view class="fp__group">
-      <text class="fp__label">故事话题</text>
-      <view class="fp__range">
-        <view class="fp__picker" bindtap="onTapRange" data-field="storyTopic">{{selStoryTopic || '不限'}}</view>
+      <!-- 故事匹配：话题 / 类型单选（复用共享单列 t-picker） -->
+      <view class="fp__group">
+        <text class="fp__label">故事话题</text>
+        <view class="fp__range">
+          <view class="fp__picker" bindtap="onTapRange" data-field="storyTopic">{{selStoryTopic || '不限'}}</view>
+        </view>
       </view>
-    </view>
 
-    <view class="fp__group">
-      <text class="fp__label">故事类型</text>
-      <view class="fp__range">
-        <view class="fp__picker" bindtap="onTapRange" data-field="storyType">{{selStoryType || '不限'}}</view>
+      <view class="fp__group">
+        <text class="fp__label">故事类型</text>
+        <view class="fp__range">
+          <view class="fp__picker" bindtap="onTapRange" data-field="storyType">{{selStoryType || '不限'}}</view>
+        </view>
       </view>
     </view>
 
     <view class="fp__actions">
-      <t-button class="fp__btn" block custom-style="width:100%;min-width:0;" bind:tap="onReset">重置</t-button>
-      <t-button class="fp__btn" theme="primary" block custom-style="width:100%;min-width:0;" bind:tap="onApply">应用筛选</t-button>
+      <t-button class="fp__btn" variant="outline" block size="medium" custom-style="width:100%;min-width:0;" bind:tap="onReset">重置</t-button>
+      <t-button class="fp__btn" theme="primary" block size="medium" custom-style="width:100%;min-width:0;" bind:tap="onApply">应用筛选</t-button>
     </view>
   </view>
 

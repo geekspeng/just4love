@@ -10,10 +10,22 @@ import {
   countSelector,
   runInApp,
   navTo,
+  expectedMenuIds,
   TEST_TIMEOUT as T,
   MiniProgram,
   ConnectedSession,
 } from './helpers';
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function waitFor(fn: () => Promise<boolean>, timeout = 15000, step = 500): Promise<void> {
+  const start = Date.now();
+  while (Date.now() - start < timeout) {
+    if (await fn()) return;
+    await wait(step);
+  }
+  throw new Error('waitFor 超时');
+}
 
 describe('just4love E2E', () => {
   let session: ConnectedSession;
@@ -57,12 +69,14 @@ describe('just4love E2E', () => {
     await mp.switchTab('/pages/mine/mine');
     expect(await currentRoute(mp)).toContain('mine');
 
-    // P1 六项 + P4 新增「我的认证/加入交友群」两项 + P5 新增「我的恋爱 DNA」一项
-    // （normal 角色共九项；管理后台仅 admin 出现）；
-    // 无云环境时登录态兜底为 null（页面显示「点击登录」）
-    expect(await countSelector(mp, '.mine__menu')).toBe(9);
-    const user = await pageData<{ guestNo: string } | null>(mp, 'user');
-    expect(user === null || typeof user.guestNo === 'string').toBe(true);
+    // 菜单按登录角色动态构建（分组展平）：普通/认证账号 11 项，管理员额外多一项「管理后台」
+    await waitFor(async () => !!(await pageData<unknown>(mp, 'user')));
+    const user = await pageData<{ guestNo: string; role: string }>(mp, 'user');
+    expect(typeof user.guestNo).toBe('string');
+    const expected = expectedMenuIds(user.role);
+    const menus = await pageData<{ id: string }[]>(mp, 'menus');
+    expect(menus.map((m) => m.id)).toEqual(expected);
+    expect(await countSelector(mp, '.mine__menu')).toBe(expected.length);
   }, T);
 
   it('「我的」页菜单交互可触发（onTapMenu）', async () => {
@@ -85,6 +99,32 @@ describe('just4love E2E', () => {
       return captured;
     });
     expect(routed).toEqual({ url: '/pages/profile-edit/profile-edit' });
+  }, T);
+
+  it('「我的」页互动入口可触发（谁看过我 / 喜欢我的 / 我心动的 / 我无感的）', async () => {
+    const routed = await runInApp<string[]>(mp, () => {
+      const page = getCurrentPages().slice(-1)[0];
+      const orig = wx.navigateTo;
+      const urls: string[] = [];
+      wx.navigateTo = (opt: NavOption) => {
+        urls.push(opt.url || '');
+      };
+      try {
+        page.onTapMenu({ currentTarget: { dataset: { id: 'view' } } });
+        page.onTapMenu({ currentTarget: { dataset: { id: 'like' } } });
+        page.onTapMenu({ currentTarget: { dataset: { id: 'liked' } } });
+        page.onTapMenu({ currentTarget: { dataset: { id: 'passed' } } });
+      } finally {
+        wx.navigateTo = orig;
+      }
+      return urls;
+    });
+    expect(routed).toEqual([
+      '/pages/interaction-list/interaction-list?type=view',
+      '/pages/interaction-list/interaction-list?type=like',
+      '/pages/interaction-list/interaction-list?type=liked',
+      '/pages/interaction-list/interaction-list?type=passed',
+    ]);
   }, T);
 
   it('切回「遇见」tab', async () => {

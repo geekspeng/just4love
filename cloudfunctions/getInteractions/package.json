@@ -4,6 +4,7 @@
   "description": "谁看过我/喜欢我的",
   "main": "index.js",
   "dependencies": {
-    "wx-server-sdk": "~2.6.3"
+    "wx-server-sdk": "~2.6.3",
+    "sax": "1.4.4"
   }
 }

@@ -78,12 +78,12 @@ describe('tabBar 图标资源', () => {
     }
   });
 
-  test('默认灰 #999999 / 选中主题粉 #FF5A5F，且有抗锯齿软边', () => {
+  test('默认灰 #999999 / 选中暖陶红 #B05248，且有抗锯齿软边', () => {
     for (const tab of APP_JSON.tabBar.list) {
       const def = decodePng(path.join(ROOT, 'miniprogram', tab.iconPath));
       const act = decodePng(path.join(ROOT, 'miniprogram', tab.selectedIconPath));
       expect(dominantRgb(visiblePixels(def))).toBe('153,153,153');
-      expect(dominantRgb(visiblePixels(act))).toBe('255,90,95');
+      expect(dominantRgb(visiblePixels(act))).toBe('176,82,72');
       // 超采样生成：存在半透明边缘像素（非硬边二值 alpha）
       const soft = visiblePixels(act).filter(([, , , a]) => a > 0 && a < 250);
       expect(soft.length).toBeGreaterThan(20);

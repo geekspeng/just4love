@@ -124,7 +124,7 @@ npm run test:e2e
    代码内有默认值兜底，P4 管理页上线前这是唯一改配额入口。
 5. **已有 profiles 数据**：旧资料缺 `createdAt` 时列表排序自动回退 `users.createdAt`（无需迁移）；
    如需持久化，可让用户重新保存一次资料或控制台回填。
-6. **指定管理员**（同 P1 约定）：控制台将目标用户 `role` 改为 `admin`（不限次查看 + 隐私直看）。
+6. **指定管理员**（同 P1 约定）：控制台将目标用户 `role` 改为 `admin`（不限次查看；他人隐私仍按授权解锁）。
 
 ### 验收清单（对应设计文档 §5 与 §10）
 
@@ -221,7 +221,7 @@ npm run test:e2e
 - [x] 资料卡展示「恋爱 DNA」概要（类型 + 昵称 + 层级）；列表卡片展示匹配度徽标
 - [x] 遇见列表默认按匹配度加权排序（标签重合 50% + DNA 类型契合 50%，缺项退化，无数据按最新注册）
 - [x] 筛选面板「故事话题」「故事类型」可用，云端过滤与既有维度取交集
-- [x] 详情页展示双方匹配度、恋爱 DNA 详情授权行（申请→同意→解锁→撤销）与 DNA 详情
+- [x] 详情页展示双方匹配度、恋爱 DNA 分析结果授权行（申请→同意→解锁→撤销）；授权后资料卡同区块展示概要与四轴维度（不含题目答案）
 - [x] 列表 CardVO 不泄漏 `dna.answers`；`updateProfile` 不接受 `dna` 写入
 - [x] `npm test` 与 `npm run test:e2e` 全部通过
 
@@ -239,7 +239,7 @@ npx tsc --noEmit -p tsconfig.json
 
 ## tabBar 图标
 
-`miniprogram/assets/tabbar/` 下 6 张 PNG（81×81；默认灰 `#999999` / 选中主题粉 `#FF5A5F`）由纯 Node 脚本生成（4× 超采样抗锯齿；心形 / 对话框 / 人形）。替换为正式设计稿时保持文件名不变即可。
+`miniprogram/assets/tabbar/` 下 6 张 PNG（81×81；默认灰 `#999999` / 选中暖陶红 `#B05248`）由纯 Node 脚本生成（4× 超采样抗锯齿；心形 / 对话框 / 人形）。替换为正式设计稿时保持文件名不变即可。
 
 重新生成（无第三方依赖）：
 
@@ -251,7 +251,7 @@ node scripts/gen-tabbar-icons.js
 
 ## 主题色
 
-主色 `#FF5A5F`（暖粉），定义在 `miniprogram/app.wxss` 的 CSS 变量 `--color-primary`。
+主色 `#B05248`（暖陶红，对白字对比度 5.06，达 WCAG AA），定义在 `miniprogram/app.wxss` 的 CSS 变量 `--color-primary`；`tests/unit/theme-tokens.test.js` 守卫令牌一致性与对比度。
 
 ## 后续路线
 

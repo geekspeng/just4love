@@ -1,11 +1,13 @@
 /**
  * 消息页 E2E 测试 —— P3 改版后为系统通知流（entries/unread/loading），
- * 断言数据结构与顶部入口交互；不再有 P2 前的 mock 会话（sessions/小鱼）。
+ * 断言数据结构与互动入口迁移（原顶部入口已迁入「我的」页「互动」分组）；
+ * 不再有 P2 前的 mock 会话（sessions/小鱼）。
  */
 import {
   getSharedSession,
   currentRoute,
   pageData,
+  countSelector,
   runInApp,
   TEST_TIMEOUT as T,
   MiniProgram,
@@ -34,22 +36,12 @@ describe('消息页 E2E', () => {
     expect(typeof unread).toBe('number');
   }, T);
 
-  it('顶部入口可触发（onOpenInteractions 分发 interaction-list）', async () => {
-    // stub wx.navigateTo 捕获分发 URL（真导航的 navigateTo 在本机挂死，见 helpers navTo 注释）
-    const routed = await runInApp<{ url: string } | null>(mp, () => {
+  it('互动入口已迁移：「消息」页不再展示谁看过我/喜欢我的', async () => {
+    expect(await countSelector(mp, '.message__entries')).toBe(0);
+    const stillHasHandler = await runInApp<boolean>(mp, () => {
       const page = getCurrentPages().slice(-1)[0];
-      const orig = wx.navigateTo;
-      let captured: { url: string } | null = null;
-      wx.navigateTo = (opt: NavOption) => {
-        captured = { url: opt.url || '' };
-      };
-      try {
-        page.onOpenInteractions({ currentTarget: { dataset: { type: 'like' } } });
-      } finally {
-        wx.navigateTo = orig;
-      }
-      return captured;
+      return typeof (page as unknown as { onOpenInteractions?: unknown }).onOpenInteractions === 'function';
     });
-    expect(routed).toEqual({ url: '/pages/interaction-list/interaction-list?type=like' });
+    expect(stillHasHandler).toBe(false);
   }, T);
 });

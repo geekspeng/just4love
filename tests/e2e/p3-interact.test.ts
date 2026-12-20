@@ -62,13 +62,11 @@ describe('P3 互动与隐私授权 E2E（真实云函数）', () => {
 
   it('interact：对自己 → cannot interact self；对他人心动 → 落库返回 matched=false', async () => {
     const self = await callCloud(mp, 'interact', { targetProfileId: myProfileId, type: 'like' });
-    if (targetProfileId === myProfileId) {
-      expect(self.error).toBe('cannot interact self'); // 环境无他人嘉宾：至少验证守卫
-      return;
-    }
-    expect(self.error).toBeUndefined();
+    expect(self.error).toBe('cannot interact self');
+    if (targetProfileId === myProfileId) return; // 无他人嘉宾：已完成自交互守卫断言
     const res = await callCloud(mp, 'interact', { targetProfileId, type: 'like' });
     expect(res.matched).toBe(false); // 单向（对方是真实他人账号，未回心）
+    expect(res.error).toBeUndefined();
   }, T);
 
   it('授权申请：对自己 → cannot request self；重复申请幂等（unchanged）', async () => {
@@ -88,13 +86,13 @@ describe('P3 互动与隐私授权 E2E（真实云函数）', () => {
     expect(res.error).toBe('not found');
   }, T);
 
-  it('消息页：通知列表渲染 + 未读数据 + 顶部入口在位', async () => {
+  it('消息页：通知列表渲染 + 未读数据 + 互动入口已迁出', async () => {
     await navTo(mp, '/pages/message/message');
     await waitFor(async () => (await pageData<boolean>(mp, 'loading')) === false);
     const d = await pageData<any>(mp);
     expect(Array.isArray(d.entries)).toBe(true);
     expect(typeof d.unread).toBe('number');
-    // 顶部两个入口（t-cell 跨界选择器）
+    // 原顶部两个入口已迁入「我的」页「互动」分组，消息页不再渲染
     const cells = await mp.evaluate(
       () => new Promise<number>((resolve) => {
         wx.createSelectorQuery().selectAll('.message__entries >>> .t-cell').fields({ id: true }).exec((res: any) => {
@@ -102,7 +100,7 @@ describe('P3 互动与隐私授权 E2E（真实云函数）', () => {
         });
       })
     );
-    expect(cells).toBe(2);
+    expect(cells).toBe(0);
   }, T);
 
   it('举报全链路：report 页校验 + 提交成功态', async () => {

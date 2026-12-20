@@ -125,6 +125,22 @@ describe('components/filter-panel', () => {
     comp.detach();
   });
 
+  test('应用后收起面板（回到列表），重置保持面板展开', () => {
+    const comp = render();
+    const spy = jest.fn();
+    comp.instance.triggerEvent = spy;
+    comp.instance.onToggle();
+    expect(comp.data.expanded).toBe(true);
+    comp.instance.onApply();
+    expect(comp.data.expanded).toBe(false);
+    expect(spy).toHaveBeenCalledWith('change', { filter: {} });
+    comp.instance.onToggle();
+    comp.instance.onReset();
+    expect(comp.data.expanded).toBe(true);
+    expect(spy).toHaveBeenLastCalledWith('change', { filter: {} });
+    comp.detach();
+  });
+
   test('min>max 自动交换（年龄/身高）', () => {
     const comp = render();
     const spy = jest.fn();

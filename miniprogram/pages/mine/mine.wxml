@@ -16,19 +16,25 @@
     <t-icon class="mine__profile-arrow" name="chevron-right" size="36rpx" />
   </view>
 
-  <view class="mine__menus card">
-    <view
-      wx:for="{{menus}}"
-      wx:key="id"
-      class="mine__menu"
-      data-id="{{item.id}}"
-      bindtap="onTapMenu"
-    >
-      <view class="mine__menu-main">
-        <view class="mine__menu-icon"><t-icon name="{{item.icon}}" size="34rpx" /></view>
-        <text class="mine__menu-label">{{item.label}}</text>
+  <view class="mine__groups">
+    <view class="mine__group" wx:for="{{menuGroups}}" wx:for-item="group" wx:key="id">
+      <view class="mine__group-title">{{group.title}}</view>
+      <view class="mine__menus card">
+        <view
+          wx:for="{{group.menus}}"
+          wx:for-item="item"
+          wx:key="id"
+          class="mine__menu"
+          data-id="{{item.id}}"
+          bindtap="onTapMenu"
+        >
+          <view class="mine__menu-main">
+            <view class="mine__menu-icon"><t-icon name="{{item.icon}}" size="34rpx" /></view>
+            <text class="mine__menu-label">{{item.label}}</text>
+          </view>
+          <t-icon class="mine__arrow" name="chevron-right" size="34rpx" />
+        </view>
       </view>
-      <t-icon class="mine__arrow" name="chevron-right" size="34rpx" />
     </view>
   </view>
 </view>

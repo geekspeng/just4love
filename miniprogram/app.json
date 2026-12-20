@@ -23,11 +23,11 @@
     "navigationBarBackgroundColor": "#ffffff",
     "navigationBarTitleText": "just4love",
     "navigationBarTextStyle": "black",
-    "backgroundColor": "#F7F5F6"
+    "backgroundColor": "#F8F5F2"
   },
   "tabBar": {
     "color": "#999999",
-    "selectedColor": "#FF5A5F",
+    "selectedColor": "#B05248",
     "backgroundColor": "#ffffff",
     "borderStyle": "black",
     "list": [

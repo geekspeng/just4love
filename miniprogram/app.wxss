@@ -1,16 +1,16 @@
-/* app.wxss —— 全局样式与设计令牌（暖色珊瑚主题） */
+/* app.wxss —— 全局样式与设计令牌（暖陶红主题） */
 
 /* 主题色（小程序 WXSS 支持 CSS 变量，基础库 2.x+ 生效） */
 page {
-  --color-primary: #FF5A5F;
-  --color-primary-dark: #F0444C;
-  --color-primary-light: #FFF1F2;
-  --color-gradient: linear-gradient(135deg, #FF7E87 0%, #FF5A5F 100%);
+  --color-primary: #B05248;
+  --color-primary-dark: #934036;
+  --color-primary-light: #FBF0ED;
+  --color-gradient: linear-gradient(135deg, #B3574C 0%, #A2473E 100%);
   --color-text-primary: #1D2129;
   --color-text-secondary: #86909C;
   --color-text-tertiary: #A9B0BA;
   --color-border: #EFF0F3;
-  --color-bg: #F7F5F6;
+  --color-bg: #F8F5F2;
   --radius-card: 28rpx;
   --radius-small: 16rpx;
   --shadow-card: 0 8rpx 28rpx rgba(29, 33, 41, 0.06);
