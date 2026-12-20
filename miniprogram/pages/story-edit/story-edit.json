@@ -1,5 +1,5 @@
 {
-  "navigationBarTitleText": "语音故事",
+  "navigationBarTitleText": "语音介绍与故事",
   "usingComponents": {
     "t-icon": "tdesign-miniprogram/icon/icon",
     "t-picker": "tdesign-miniprogram/picker/picker",

@@ -12,15 +12,14 @@
       <view wx:if="{{compactView.signature}}" class="pcc__signature">“{{compactView.signature}}”</view>
     </view>
     <view
-      wx:if="{{storyList.length}}"
-      class="pcc__voice {{playingIndex === 0 ? 'pcc__voice--playing' : ''}}"
-      catchtap="onPlayStory"
-      data-index="{{0}}"
+      wx:if="{{profile.voiceIntroFileID}}"
+      class="pcc__voice {{introPlaying ? 'pcc__voice--playing' : ''}}"
+      catchtap="onPlayIntro"
       aria-role="button"
-      aria-label="{{playingIndex === 0 ? '停止语音介绍' : '播放语音介绍'}}"
+      aria-label="{{introPlaying ? '停止语音介绍' : '播放语音介绍'}}"
     >
       <view class="pcc__voice-icon">
-        <view wx:if="{{playingIndex === 0}}" class="pcc__voice-bars">
+        <view wx:if="{{introPlaying}}" class="pcc__voice-bars">
           <view class="pcc__voice-bar pcc__voice-bar--1"></view>
           <view class="pcc__voice-bar pcc__voice-bar--2"></view>
           <view class="pcc__voice-bar pcc__voice-bar--3"></view>
@@ -57,22 +56,21 @@
       <text wx:if="{{matchScore !== null}}" class="pc__match">匹配度 {{matchScore}}%</text>
       <view wx:if="{{profile.basic.signature}}" class="pc__signature">{{profile.basic.signature}}</view>
       <view
-        wx:if="{{storyList.length}}"
-        class="pc__voice {{playingIndex === 0 ? 'pc__voice--playing' : ''}}"
-        catchtap="onPlayStory"
-        data-index="{{0}}"
+        wx:if="{{profile.voiceIntroFileID}}"
+        class="pc__voice {{introPlaying ? 'pc__voice--playing' : ''}}"
+        catchtap="onPlayIntro"
         aria-role="button"
-        aria-label="{{playingIndex === 0 ? '停止语音介绍' : '播放语音介绍'}}"
+        aria-label="{{introPlaying ? '停止语音介绍' : '播放语音介绍'}}"
       >
         <view class="pc__voice-icon">
-          <view wx:if="{{playingIndex === 0}}" class="pc__voice-bars">
+          <view wx:if="{{introPlaying}}" class="pc__voice-bars">
             <view class="pc__voice-bar pc__voice-bar--1"></view>
             <view class="pc__voice-bar pc__voice-bar--2"></view>
             <view class="pc__voice-bar pc__voice-bar--3"></view>
           </view>
           <view wx:else class="pc__voice-play"></view>
         </view>
-        <text class="pc__voice-copy">{{playingIndex === 0 ? '播放中，点击停止' : '播放语音介绍'}}</text>
+        <text class="pc__voice-copy">{{introPlaying ? '播放中，点击停止' : '播放语音介绍'}}</text>
       </view>
     </view>
   </view>

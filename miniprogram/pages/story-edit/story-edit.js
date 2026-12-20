@@ -1,9 +1,14 @@
-// pages/story-edit/story-edit.js —— 5 个故事：话题 + 语音录制上传
+// pages/story-edit/story-edit.js —— 语音自我介绍 + 最多 5 段语音故事（话题 + 录音上传）
 const { callFunction } = require('../../utils/request.js');
 const { ensureLogin } = require('../../utils/auth.js');
 const { uploadAudio } = require('../../utils/upload.js');
 const { STORY_TOPICS } = require('../../utils/options.js');
-const { resolveAudioSrc, configureAudio } = require('../../utils/audio-player.js');
+const {
+  resolveAudioSrc,
+  configureAudio,
+  claimPlayback,
+  releasePlayback,
+} = require('../../utils/audio-player.js');
 
 // 话题选项：值为文案（选中即入库）
 const TOPIC_OPTIONS = STORY_TOPICS.map((x) => ({ label: x, value: x }));
@@ -11,8 +16,11 @@ const TOPIC_OPTIONS = STORY_TOPICS.map((x) => ({ label: x, value: x }));
 Page({
   data: {
     stories: [],        // [{topic, audioFileID}]
-    recordingIndex: -1, // 正在录音的槽位
+    voiceIntroFileID: '', // 语音自我介绍（顶层字段，与故事分开管理）
+    recordingIndex: -1, // 正在录音的故事槽位
+    recordingIntro: false, // 正在录制语音自我介绍
     playingIndex: -1,
+    introPlaying: false,
     userId: '',
     // 共享话题 t-picker 状态
     topicVisible: false,
@@ -26,28 +34,33 @@ Page({
     this.setData({ userId: (user && user.userId) || '' });
     const res = await callFunction('getMyProfile');
     if (res && res.profile) {
-      this.setData({ stories: res.profile.stories || [] });
+      this.setData({
+        stories: res.profile.stories || [],
+        voiceIntroFileID: res.profile.voiceIntroFileID || '',
+      });
     }
     this.initRecorder();
     const audio = wx.createInnerAudioContext();
     configureAudio(audio);
     audio.onEnded(() => {
       if (this._audio !== audio) return;
-      this.setData({ playingIndex: -1 });
+      this.invalidatePlayToken();
+      releasePlayback(this);
+      this.resetPlaybackState();
     });
     if (typeof audio.onError === 'function') {
       audio.onError(() => {
         if (this._audio !== audio) return;
-        this.setData({ playingIndex: -1 });
-        wx.showToast({ title: '语音播放失败，请稍后再试', icon: 'none' });
+        this.failPlayback();
       });
     }
     this._audio = audio;
   },
 
   onUnload() {
-    this._playToken = (this._playToken || 0) + 1;
-    if (this._recorder && this.data.recordingIndex >= 0) {
+    this.invalidatePlayToken();
+    releasePlayback(this);
+    if (this._recorder && (this.data.recordingIndex >= 0 || this.data.recordingIntro)) {
       this._unloaded = true; // 页面已卸载，onStop 不再上传/持久化
       this._recorder.stop();
     }
@@ -60,13 +73,17 @@ Page({
   initRecorder() {
     this._recorder = wx.getRecorderManager();
     this._recorder.onStart(() => {
-      // 状态由 data.recordingIndex 驱动（onTapRecord 已设置）
+      // 状态由 data.recordingIndex / recordingIntro 驱动（点击时已设置）
     });
     this._recorder.onStop((res) => {
-      this.handleRecorded(this._lastRecordingIndex, res && res.tempFilePath);
+      const tempFilePath = res && res.tempFilePath;
+      if (this._recordingTarget === 'intro') {
+        return this.handleIntroRecorded(tempFilePath);
+      }
+      return this.handleRecorded(this._recordingTarget, tempFilePath);
     });
     this._recorder.onError(() => {
-      this.setData({ recordingIndex: -1 });
+      this.setData({ recordingIndex: -1, recordingIntro: false });
       wx.showToast({ title: '录音失败', icon: 'none' });
     });
   },
@@ -107,24 +124,31 @@ Page({
 
   onTapRecord(e) {
     const idx = Number(e.currentTarget.dataset.index);
-    if (this.data.recordingIndex >= 0) return; // 已在录音
+    if (this.data.recordingIndex >= 0 || this.data.recordingIntro) return; // 已在录音
     if (!this.data.stories[idx].topic) {
       wx.showToast({ title: '请先选择话题', icon: 'none' });
       return;
     }
-    this._lastRecordingIndex = idx;
+    this._recordingTarget = idx;
     this.setData({ recordingIndex: idx });
     this._recorder.start({ duration: 60000, format: 'mp3' });
   },
 
+  onTapIntroRecord() {
+    if (this.data.recordingIndex >= 0 || this.data.recordingIntro) return; // 已在录音
+    this._recordingTarget = 'intro';
+    this.setData({ recordingIntro: true });
+    this._recorder.start({ duration: 60000, format: 'mp3' });
+  },
+
   onTapStop() {
-    if (this.data.recordingIndex < 0) return;
+    if (this.data.recordingIndex < 0 && !this.data.recordingIntro) return;
     this._recorder.stop();
   },
 
   async handleRecorded(idx, tempFilePath) {
     if (this._unloaded) return;
-    this.setData({ recordingIndex: -1 });
+    this.setData({ recordingIndex: -1, recordingIntro: false });
     if (idx == null || !tempFilePath) return;
     wx.showLoading({ title: '上传中' });
     const fileID = await uploadAudio('stories/' + (this.data.userId || 'unknown'), tempFilePath);
@@ -133,26 +157,62 @@ Page({
       wx.showToast({ title: '上传失败', icon: 'none' });
       return;
     }
-    this.setData({ ['stories[' + idx + '].audioFileID']: fileID, playingIndex: -1 });
+    this.stopPlayback();
+    this.setData({ ['stories[' + idx + '].audioFileID']: fileID });
     await this.persist();
   },
 
-  onTogglePlay(e) {
-    const idx = Number(e.currentTarget.dataset.index);
-    const fileID = this.data.stories[idx] && this.data.stories[idx].audioFileID;
-    if (!fileID) return undefined;
-    const token = (this._playToken = (this._playToken || 0) + 1);
-    if (this.data.playingIndex === idx) {
-      this._audio.stop();
-      this.setData({ playingIndex: -1 });
-      return undefined;
+  async handleIntroRecorded(tempFilePath) {
+    if (this._unloaded) return;
+    this.setData({ recordingIntro: false });
+    if (!tempFilePath) return;
+    wx.showLoading({ title: '上传中' });
+    const fileID = await uploadAudio('intro/' + (this.data.userId || 'unknown'), tempFilePath);
+    wx.hideLoading();
+    if (!fileID) {
+      wx.showToast({ title: '上传失败', icon: 'none' });
+      return;
     }
-    this.setData({ playingIndex: idx });
+    this.stopPlayback();
+    this.setData({ voiceIntroFileID: fileID });
+    await this.persistIntro();
+  },
+
+  invalidatePlayToken() {
+    this._playToken = (this._playToken || 0) + 1;
+    return this._playToken;
+  },
+
+  resetPlaybackState() {
+    this.setData({ playingIndex: -1, introPlaying: false });
+  },
+
+  stopPlayback() {
+    this.invalidatePlayToken();
+    releasePlayback(this);
+    if (this._audio) this._audio.stop();
+    this.resetPlaybackState();
+  },
+
+  failPlayback() {
+    releasePlayback(this);
+    this.resetPlaybackState();
+    wx.showToast({ title: '语音播放失败，请稍后再试', icon: 'none' });
+  },
+
+  startPlayback(fileID, patch) {
+    const token = this.invalidatePlayToken();
+    // 全局单活：如有其他页面/卡片正在播放，先暂停并复位它的按钮
+    claimPlayback(this, () => {
+      this.invalidatePlayToken();
+      if (this._audio) this._audio.stop();
+      this.resetPlaybackState();
+    });
+    this.setData(patch);
     return resolveAudioSrc(fileID).then((src) => {
       if (this._playToken !== token || !this._audio) return;
       if (!src) {
-        this.setData({ playingIndex: -1 });
-        wx.showToast({ title: '语音播放失败，请稍后再试', icon: 'none' });
+        this.failPlayback();
         return;
       }
       this._audio.stop();
@@ -160,22 +220,57 @@ Page({
       this._audio.play();
     }).catch(() => {
       if (this._playToken !== token || !this._audio) return;
-      this.setData({ playingIndex: -1 });
-      wx.showToast({ title: '语音播放失败，请稍后再试', icon: 'none' });
+      this.failPlayback();
     });
+  },
+
+  onTogglePlay(e) {
+    const idx = Number(e.currentTarget.dataset.index);
+    const fileID = this.data.stories[idx] && this.data.stories[idx].audioFileID;
+    if (!fileID) return undefined;
+    if (this.data.playingIndex === idx) {
+      this.stopPlayback();
+      return undefined;
+    }
+    return this.startPlayback(fileID, { playingIndex: idx, introPlaying: false });
+  },
+
+  onToggleIntroPlay() {
+    const fileID = this.data.voiceIntroFileID;
+    if (!fileID) return undefined;
+    if (this.data.introPlaying) {
+      this.stopPlayback();
+      return undefined;
+    }
+    return this.startPlayback(fileID, { introPlaying: true, playingIndex: -1 });
   },
 
   async onDeleteStory(e) {
     const idx = Number(e.currentTarget.dataset.index);
     const stories = this.data.stories.filter((_, i) => i !== idx);
-    this.setData({ stories, playingIndex: -1 });
+    this.stopPlayback();
+    this.setData({ stories });
     await this.persist();
+  },
+
+  async onDeleteIntro() {
+    this.stopPlayback();
+    this.setData({ voiceIntroFileID: '' });
+    await this.persistIntro();
   },
 
   // 只提交完整行（服务端要求 topic 与 audioFileID 均非空且唯一）
   async persist() {
     const complete = this.data.stories.filter((s) => s.topic && s.audioFileID);
-    const res = await callFunction('updateProfile', { patch: { stories: complete } });
+    return this.savePatch({ stories: complete });
+  },
+
+  async persistIntro() {
+    return this.savePatch({ voiceIntroFileID: this.data.voiceIntroFileID });
+  },
+
+  async savePatch(patch) {
+    const res = await callFunction('updateProfile', { patch });
     if (res && res.profile) {
       wx.showToast({ title: '已保存', icon: 'success' });
     } else {

@@ -27,6 +27,7 @@ function createEmptyProfile(user) {
     },
     album: [],
     stories: [],
+    voiceIntroFileID: '',
     tags: { hobby: [], personality: [], food: [], media: [] },
   };
 }

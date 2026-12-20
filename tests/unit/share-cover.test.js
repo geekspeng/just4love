@@ -105,6 +105,15 @@ describe('utils/share-cover', () => {
     expect(data.hasStories).toBe(false);
   });
 
+  test('仅有语音自我介绍（无故事）也展示语音图标', () => {
+    const data = buildShareCoverData({
+      basic: { guestNo: 'J0010' },
+      voiceIntroFileID: 'cloud://intro.mp3',
+      stories: [],
+    }, false);
+    expect(data.hasStories).toBe(true);
+  });
+
   test('drawShareCover 绘制名片卡主要信息、照片与右上角语音按钮', () => {
     const ctx = createRecordingCtx();
     const data = buildShareCoverData(PROFILE, true);

@@ -1,7 +1,8 @@
 // utils/audio-player.js —— 语音播放公共能力
-// 1) 云存储 fileID（cloud://）先换为可播放的临时 URL / 本地临时文件，再交给 InnerAudioContext；
+// 1) 云存储 fileID（cloud://）优先下载为本地临时文件再播放，避免体验版/正式版 downloadFile 合法域名校验拦截临时 HTTPS 地址；
+//    下载失败再回退 getTempFileURL；
 // 2) 全局单活：开始播放新语音时自动暂停上一个语音（跨卡片/跨嘉宾），避免多路同时发声；
-// 3) 统一关闭静音开关服从，保证 iOS 静音键开启时仍能听到语音。
+// 3) 统一关闭静音开关服从并置满音量，保证 iOS 静音键开启时仍能听到语音。
 let active = null; // { owner, stop }
 
 function requestCloudApi(method, options, extract) {
@@ -42,22 +43,23 @@ function extractTempPath(res) {
   return (res && res.tempFilePath) || '';
 }
 
-// 云文件 → 可播 URL；失败回退下载到本地临时路径；普通网络/本地路径原样返回
+// 云文件 → 本地临时路径优先（云 SDK 下载不受合法域名限制），失败回退临时 URL；普通网络/本地路径原样返回
 function resolveAudioSrc(fileID) {
   if (!fileID) return Promise.resolve('');
   if (typeof fileID !== 'string' || fileID.indexOf('cloud://') !== 0) {
     return Promise.resolve(fileID);
   }
-  return requestCloudApi('getTempFileURL', { fileList: [fileID] }, extractTempUrl)
-    .then((url) => url || requestCloudApi('downloadFile', { fileID }, extractTempPath));
+  return requestCloudApi('downloadFile', { fileID }, extractTempPath)
+    .then((path) => path || requestCloudApi('getTempFileURL', { fileList: [fileID] }, extractTempUrl));
 }
 
 function configureAudio(audio) {
   if (!audio) return audio;
   audio.obeyMuteSwitch = false;
+  audio.volume = 1;
   if (typeof wx !== 'undefined' && typeof wx.setInnerAudioOption === 'function') {
     try {
-      wx.setInnerAudioOption({ obeyMuteSwitch: false });
+      wx.setInnerAudioOption({ obeyMuteSwitch: false, mixWithOther: false });
     } catch (e) {
       // 旧基础库不支持时忽略，context 级属性已设置
     }

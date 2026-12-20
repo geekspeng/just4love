@@ -97,6 +97,7 @@ Component({
     matchScore: null,
     compactView: { nickname: '', metaLine: '', jobLine: '', signature: '', tags: [], albumList: [] },
     playingIndex: -1,
+    introPlaying: false,
   },
   observers: {
     profile(p) {
@@ -139,7 +140,7 @@ Component({
           if (this._audio !== audio) return;
           this.invalidatePlayToken();
           releasePlayback(this);
-          this.setData({ playingIndex: -1 });
+          this.setData({ playingIndex: -1, introPlaying: false });
         });
       }
       if (typeof audio.onError === 'function') {
@@ -152,40 +153,40 @@ Component({
       return audio;
     },
 
+    resetPlaybackState() {
+      this.setData({ playingIndex: -1, introPlaying: false });
+    },
+
     stopPlayback() {
       this.invalidatePlayToken();
       releasePlayback(this);
       if (this._audio) this._audio.stop();
-      this.setData({ playingIndex: -1 });
+      this.resetPlaybackState();
     },
 
     failPlayback() {
       releasePlayback(this);
-      this.setData({ playingIndex: -1 });
+      this.resetPlaybackState();
       if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') {
         wx.showToast({ title: '语音播放失败，请稍后再试', icon: 'none' });
       }
     },
 
-    onPlayStory(e) {
-      const idx = Number(e.currentTarget.dataset.index);
-      const story = this.data.storyList[idx];
-      if (!story || !story.audioFileID) return undefined;
-      if (typeof wx === 'undefined' || typeof wx.createInnerAudioContext !== 'function') return undefined;
-      if (this.data.playingIndex === idx) {
-        this.stopPlayback();
-        return undefined;
-      }
-      const wasPlaying = this.data.playingIndex !== -1;
+    canPlayAudio() {
+      return typeof wx !== 'undefined' && typeof wx.createInnerAudioContext === 'function';
+    },
+
+    startPlayback(fileID, patch) {
+      const wasPlaying = this.data.playingIndex !== -1 || this.data.introPlaying;
       const token = this.invalidatePlayToken();
       // 全局单活：如有其他卡片正在播放，先暂停并复位它的按钮
       claimPlayback(this, () => {
         this.invalidatePlayToken();
         if (this._audio) this._audio.stop();
-        this.setData({ playingIndex: -1 });
+        this.resetPlaybackState();
       });
-      this.setData({ playingIndex: idx });
-      return resolveAudioSrc(story.audioFileID).then((src) => {
+      this.setData(patch);
+      return resolveAudioSrc(fileID).then((src) => {
         if (this._playToken !== token) return; // 已被切歌/停止/卸载取代
         if (!src) {
           this.failPlayback();
@@ -199,6 +200,30 @@ Component({
         if (this._playToken !== token) return;
         this.failPlayback();
       });
+    },
+
+    onPlayIntro() {
+      const profile = this.data.profile;
+      const fileID = profile && profile.voiceIntroFileID;
+      if (!fileID) return undefined;
+      if (!this.canPlayAudio()) return undefined;
+      if (this.data.introPlaying) {
+        this.stopPlayback();
+        return undefined;
+      }
+      return this.startPlayback(fileID, { introPlaying: true, playingIndex: -1 });
+    },
+
+    onPlayStory(e) {
+      const idx = Number(e.currentTarget.dataset.index);
+      const story = this.data.storyList[idx];
+      if (!story || !story.audioFileID) return undefined;
+      if (!this.canPlayAudio()) return undefined;
+      if (this.data.playingIndex === idx) {
+        this.stopPlayback();
+        return undefined;
+      }
+      return this.startPlayback(story.audioFileID, { playingIndex: idx, introPlaying: false });
     },
 
     onPreviewAlbum(e) {

@@ -21,6 +21,21 @@ describe('cloudfunctions/updateProfile', () => {
     expect(res.profile.basicInit).toBe(true);
     expect(res.profile.basic.nickname).toBe('小鱼');
     expect(res.profile.userId).toBeTruthy();
+    expect(res.profile.voiceIntroFileID).toBe('');
+  });
+
+  test('voiceIntroFileID 顶层字段：合法字符串保存/清空，非字符串拒绝', async () => {
+    const db = createMockDb();
+    await loginWithOpenid('openid-a', db);
+    expect((await updateProfileByOpenid('openid-a', { voiceIntroFileID: 123 }, db)).error)
+      .toBe('invalid voiceIntroFileID');
+    const saved = await updateProfileByOpenid('openid-a', {
+      voiceIntroFileID: 'cloud://intro.mp3',
+    }, db);
+    expect(saved.error).toBeUndefined();
+    expect(saved.profile.voiceIntroFileID).toBe('cloud://intro.mp3');
+    const cleared = await updateProfileByOpenid('openid-a', { voiceIntroFileID: '' }, db);
+    expect(cleared.profile.voiceIntroFileID).toBe('');
   });
 
   test('basicInit 后修改昵称被拒绝（basic locked）', async () => {

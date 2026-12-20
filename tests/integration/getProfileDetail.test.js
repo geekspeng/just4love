@@ -379,9 +379,18 @@ describe('getProfileDetail 额外边界', () => {
     const res = await getProfileDetailByOpenid('o-normal', 'p-bare', db);
     expect(res.error).toBeUndefined();
     expect(res.profile).toMatchObject({
-      _id: 'p-bare', basic: {}, about: {}, album: [], stories: [], tags: {},
+      _id: 'p-bare', basic: {}, about: {}, album: [], stories: [], voiceIntroFileID: '', tags: {},
       verified: false, dna: null, privacy: { contact: {}, asset: {} },
     });
+  });
+
+  test('CardVO 透出顶层 voiceIntroFileID', async () => {
+    const db = seed();
+    await db.collection('profiles').doc('p-o-t3').update({
+      data: { voiceIntroFileID: 'cloud://intro-t3.mp3' },
+    });
+    const res = await getProfileDetailByOpenid('o-normal', 'p-o-t3', db);
+    expect(res.profile.voiceIntroFileID).toBe('cloud://intro-t3.mp3');
   });
 
   test('本人查看缺 optional 字段资料：toFullVO privacy 回退空对象', async () => {

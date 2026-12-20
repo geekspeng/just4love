@@ -62,7 +62,7 @@ function buildShareCoverData(profile, verified) {
     tags: flatTags.slice(0, 5),
     albumSrcs: album.slice(0, 3).map((item) => (item && item.fileID) || ''),
     albumCount: album.length,
-    hasStories: Array.isArray(p.stories) && p.stories.length > 0,
+    hasStories: !!p.voiceIntroFileID || (Array.isArray(p.stories) && p.stories.length > 0),
     avatarSrc: basic.avatarFileID || '',
   };
 }

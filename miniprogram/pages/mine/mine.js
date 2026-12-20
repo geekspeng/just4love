@@ -40,7 +40,7 @@ function buildMenuGroups(role) {
       menus: [
         { id: 'edit', label: '编辑资料', icon: 'edit' },
         { id: 'album', label: '我的相册', icon: 'image' },
-        { id: 'story', label: '我的故事', icon: 'microphone' },
+        { id: 'story', label: '语音介绍与故事', icon: 'microphone' },
         { id: 'tags', label: '我的标签', icon: 'tag' },
         { id: 'preview', label: '预览我的资料卡', icon: 'browse' },
         { id: 'dna', label: '我的恋爱 DNA', icon: 'heart-filled' },

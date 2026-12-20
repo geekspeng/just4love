@@ -1,4 +1,4 @@
-// tests/unit/audio-player.test.js —— 语音 src 解析（云文件/回退下载/异常）、静音配置与全局单活
+// tests/unit/audio-player.test.js —— 语音 src 解析（云文件优先下载本地/回退临时 URL/异常）、静音配置与全局单活
 const {
   resolveAudioSrc,
   configureAudio,
@@ -20,7 +20,7 @@ describe('utils/audio-player resolveAudioSrc', () => {
     expect(await resolveAudioSrc(123)).toBe(123);
   });
 
-  test('wx 缺失/cloud 缺失/方法缺失时回退为空串', async () => {
+  test('wx 缺失/cloud 缺失/方法缺失时返回空串', async () => {
     delete global.wx;
     expect(await resolveAudioSrc('cloud://a')).toBe('');
     global.wx = {};
@@ -39,30 +39,47 @@ describe('utils/audio-player resolveAudioSrc', () => {
     expect(await resolveAudioSrc('cloud://a')).toBe('');
   });
 
-  test('callback 成功优先取 tempFileURL，且 settled 后忽略后续回调', async () => {
-    const getTempFileURL = jest.fn((opts) => {
-      opts.success({ fileList: [{ tempFileURL: 'https://ok/1.mp3' }] });
-      opts.success({ fileList: [{ tempFileURL: 'https://late/2.mp3' }] });
+  test('callback 成功优先下载为本地临时路径，settled 后忽略后续回调', async () => {
+    const downloadFile = jest.fn((opts) => {
+      opts.success({ tempFilePath: '/tmp/downloaded.mp3' });
+      opts.success({ tempFilePath: '/tmp/late.mp3' });
       opts.fail(new Error('ignored'));
+      return { then: undefined };
     });
-    global.wx = { cloud: { getTempFileURL, downloadFile: jest.fn() } };
-    expect(await resolveAudioSrc('cloud://a')).toBe('https://ok/1.mp3');
-    expect(getTempFileURL).toHaveBeenCalledWith(expect.objectContaining({ fileList: ['cloud://a'], success: expect.any(Function), fail: expect.any(Function) }));
+    const getTempFileURL = jest.fn();
+    global.wx = { cloud: { downloadFile, getTempFileURL } };
+    expect(await resolveAudioSrc('cloud://a')).toBe('/tmp/downloaded.mp3');
+    expect(downloadFile).toHaveBeenCalledWith(expect.objectContaining({
+      fileID: 'cloud://a', success: expect.any(Function), fail: expect.any(Function),
+    }));
+    expect(getTempFileURL).not.toHaveBeenCalled();
   });
 
-  test('getTempFileURL 失败/空结果时回退 downloadFile 临时路径', async () => {
+  test('downloadFile 失败/空结果时回退 getTempFileURL 临时 URL', async () => {
     global.wx = {
       cloud: {
-        getTempFileURL: jest.fn((opts) => { opts.fail(new Error('denied')); return { then: undefined }; }),
-        downloadFile: jest.fn((opts) => { opts.success({ tempFilePath: '/tmp/downloaded.mp3' }); }),
+        downloadFile: jest.fn((opts) => { opts.success({}); return { then: undefined }; }),
+        getTempFileURL: jest.fn((opts) => {
+          opts.success({ fileList: [{ tempFileURL: 'https://fallback/a.mp3' }] });
+          return { then: undefined };
+        }),
       },
     };
-    expect(await resolveAudioSrc('cloud://a')).toBe('/tmp/downloaded.mp3');
+    expect(await resolveAudioSrc('cloud://a')).toBe('https://fallback/a.mp3');
   });
 
-  test('仅返回 Promise 的实现：解析 tempFileUrl 字段；reject 时回退空串', async () => {
+  test('仅返回 Promise 的实现：优先 downloadFile；空结果回退 getTempFileURL；reject 回退空串', async () => {
     global.wx = {
       cloud: {
+        downloadFile: jest.fn(() => Promise.resolve({ tempFilePath: '/tmp/promise.mp3' })),
+        getTempFileURL: jest.fn(),
+      },
+    };
+    expect(await resolveAudioSrc('cloud://a')).toBe('/tmp/promise.mp3');
+
+    global.wx = {
+      cloud: {
+        downloadFile: jest.fn(() => Promise.resolve({})),
         getTempFileURL: jest.fn(() => Promise.resolve({ fileList: [{ tempFileUrl: 'https://promise/a.mp3' }] })),
       },
     };
@@ -70,18 +87,28 @@ describe('utils/audio-player resolveAudioSrc', () => {
 
     global.wx = {
       cloud: {
-        getTempFileURL: jest.fn(() => Promise.reject(new Error('no'))),
         downloadFile: jest.fn(() => Promise.reject(new Error('no'))),
+        getTempFileURL: jest.fn(() => Promise.reject(new Error('no'))),
       },
     };
     expect(await resolveAudioSrc('cloud://a')).toBe('');
   });
 
-  test('downloadFile 仅返回 Promise 且结果为空时得到空串', async () => {
+  test('downloadFile 与 getTempFileURL 均为空结果时得到空串', async () => {
     global.wx = {
       cloud: {
-        getTempFileURL: jest.fn(() => Promise.resolve({ fileList: [] })),
         downloadFile: jest.fn(() => Promise.resolve({})),
+        getTempFileURL: jest.fn(() => Promise.resolve({ fileList: [] })),
+      },
+    };
+    expect(await resolveAudioSrc('cloud://a')).toBe('');
+  });
+
+  test('getTempFileURL Promise 失败时安静返回空串', async () => {
+    global.wx = {
+      cloud: {
+        downloadFile: jest.fn(() => Promise.resolve({})),
+        getTempFileURL: jest.fn(() => Promise.reject(new Error('no'))),
       },
     };
     expect(await resolveAudioSrc('cloud://a')).toBe('');
@@ -89,14 +116,15 @@ describe('utils/audio-player resolveAudioSrc', () => {
 });
 
 describe('utils/audio-player configureAudio', () => {
-  test('空 context 原样返回；正常关闭静音开关', () => {
+  test('空 context 原样返回；正常关闭静音开关并置满音量', () => {
     expect(configureAudio(null)).toBeNull();
     const audio = {};
     const setInnerAudioOption = jest.fn();
     global.wx = { setInnerAudioOption };
     expect(configureAudio(audio)).toBe(audio);
     expect(audio.obeyMuteSwitch).toBe(false);
-    expect(setInnerAudioOption).toHaveBeenCalledWith({ obeyMuteSwitch: false });
+    expect(audio.volume).toBe(1);
+    expect(setInnerAudioOption).toHaveBeenCalledWith({ obeyMuteSwitch: false, mixWithOther: false });
   });
 
   test('wx 缺失、方法缺失或调用抛错均不阻断', () => {

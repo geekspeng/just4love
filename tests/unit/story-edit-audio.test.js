@@ -27,13 +27,9 @@ beforeEach(() => {
   wx.getRecorderManager = jest.fn(() => ({
     onStart: jest.fn(), onStop: jest.fn(), onError: jest.fn(), start: jest.fn(), stop: jest.fn(),
   }));
-  wx.cloud.getTempFileURL = jest.fn((opts) => {
-    const res = {
-      fileList: opts.fileList.map((id) => ({
-        fileID: id,
-        tempFileURL: 'https://cdn.example/' + id.replace(/^cloud:\/\//, ''),
-      })),
-    };
+  wx.cloud.getTempFileURL = jest.fn();
+  wx.cloud.downloadFile = jest.fn((opts) => {
+    const res = { tempFilePath: '/tmp/' + opts.fileID.replace(/^cloud:\/\//, '') };
     if (typeof opts.success === 'function') opts.success(res);
     return Promise.resolve(res);
   });
@@ -54,16 +50,18 @@ function makeCtx() {
 }
 
 describe('pages/story-edit 语音试听', () => {
-  test('点击试听先把云文件解析为临时 URL，关闭静音开关并播放', async () => {
+  test('点击试听优先下载云文件为本地路径，关闭静音开关并播放', async () => {
     ensureLogin.mockResolvedValue({ userId: 'u1' });
     callFunction.mockResolvedValue({ profile: { stories: [{ topic: '我的周末', audioFileID: 'cloud://s1.mp3' }] } });
     const ctx = makeCtx();
     await pageConfig.onLoad.call(ctx);
     await pageConfig.onTogglePlay.call(ctx, { currentTarget: { dataset: { index: 0 } } });
-    expect(wx.cloud.getTempFileURL).toHaveBeenCalledWith(expect.objectContaining({ fileList: ['cloud://s1.mp3'] }));
-    expect(audio.src).toBe('https://cdn.example/s1.mp3');
+    expect(wx.cloud.downloadFile).toHaveBeenCalledWith(expect.objectContaining({ fileID: 'cloud://s1.mp3' }));
+    expect(wx.cloud.getTempFileURL).not.toHaveBeenCalled();
+    expect(audio.src).toBe('/tmp/s1.mp3');
     expect(audio.play).toHaveBeenCalledTimes(1);
     expect(audio.obeyMuteSwitch).toBe(false);
+    expect(audio.volume).toBe(1);
     expect(ctx.data.playingIndex).toBe(0);
     pageConfig.onUnload.call(ctx);
   });

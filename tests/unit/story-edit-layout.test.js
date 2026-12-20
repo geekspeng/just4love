@@ -27,9 +27,14 @@ describe('故事编辑页试听按钮布局', () => {
     expect(play).toMatch(/box-sizing:\s*border-box;/);
   });
 
-  test('按钮文案与标签紧贴，不带缩进换行空白导致视觉偏移', () => {
-    const btn = WXML.match(/<(?:view|text)[^>]*class="story__play[\s\S]*?<\/(?:view|text)>/);
-    expect(btn).not.toBeNull();
-    expect(btn[0]).toMatch(/>\{\{playingIndex === index \? '■ 停止' : '▶ 试听'\}\}<\/(?:view|text)>/);
+  test('语音介绍与故事试听按钮文案紧贴，不带缩进换行空白导致视觉偏移', () => {
+    const buttons = WXML.match(/<(?:view|text)[^>]*class="story__play[\s\S]*?<\/(?:view|text)>/g) || [];
+    expect(buttons).toHaveLength(2);
+    const intro = buttons.find((b) => b.includes('onToggleIntroPlay'));
+    const story = buttons.find((b) => b.includes('onTogglePlay'));
+    expect(intro).toBeTruthy();
+    expect(intro).toMatch(/>\{\{introPlaying \? '■ 停止' : '▶ 试听'\}\}<\/(?:view|text)>/);
+    expect(story).toBeTruthy();
+    expect(story).toMatch(/>\{\{playingIndex === index \? '■ 停止' : '▶ 试听'\}\}<\/(?:view|text)>/);
   });
 });
