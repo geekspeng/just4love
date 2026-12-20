@@ -3,6 +3,7 @@ const { callFunction } = require('../../utils/request.js');
 const { ensureLogin } = require('../../utils/auth.js');
 const { uploadAudio } = require('../../utils/upload.js');
 const { STORY_TOPICS } = require('../../utils/options.js');
+const { resolveAudioSrc, configureAudio } = require('../../utils/audio-player.js');
 
 // 话题选项：值为文案（选中即入库）
 const TOPIC_OPTIONS = STORY_TOPICS.map((x) => ({ label: x, value: x }));
@@ -28,11 +29,24 @@ Page({
       this.setData({ stories: res.profile.stories || [] });
     }
     this.initRecorder();
-    this._audio = wx.createInnerAudioContext();
-    this._audio.onEnded(() => this.setData({ playingIndex: -1 }));
+    const audio = wx.createInnerAudioContext();
+    configureAudio(audio);
+    audio.onEnded(() => {
+      if (this._audio !== audio) return;
+      this.setData({ playingIndex: -1 });
+    });
+    if (typeof audio.onError === 'function') {
+      audio.onError(() => {
+        if (this._audio !== audio) return;
+        this.setData({ playingIndex: -1 });
+        wx.showToast({ title: '语音播放失败，请稍后再试', icon: 'none' });
+      });
+    }
+    this._audio = audio;
   },
 
   onUnload() {
+    this._playToken = (this._playToken || 0) + 1;
     if (this._recorder && this.data.recordingIndex >= 0) {
       this._unloaded = true; // 页面已卸载，onStop 不再上传/持久化
       this._recorder.stop();
@@ -126,16 +140,29 @@ Page({
   onTogglePlay(e) {
     const idx = Number(e.currentTarget.dataset.index);
     const fileID = this.data.stories[idx] && this.data.stories[idx].audioFileID;
-    if (!fileID) return;
+    if (!fileID) return undefined;
+    const token = (this._playToken = (this._playToken || 0) + 1);
     if (this.data.playingIndex === idx) {
       this._audio.stop();
       this.setData({ playingIndex: -1 });
-      return;
+      return undefined;
     }
-    this._audio.stop();
-    this._audio.src = fileID;
-    this._audio.play();
     this.setData({ playingIndex: idx });
+    return resolveAudioSrc(fileID).then((src) => {
+      if (this._playToken !== token || !this._audio) return;
+      if (!src) {
+        this.setData({ playingIndex: -1 });
+        wx.showToast({ title: '语音播放失败，请稍后再试', icon: 'none' });
+        return;
+      }
+      this._audio.stop();
+      this._audio.src = src;
+      this._audio.play();
+    }).catch(() => {
+      if (this._playToken !== token || !this._audio) return;
+      this.setData({ playingIndex: -1 });
+      wx.showToast({ title: '语音播放失败，请稍后再试', icon: 'none' });
+    });
   },
 
   async onDeleteStory(e) {

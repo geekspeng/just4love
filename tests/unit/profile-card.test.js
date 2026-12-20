@@ -107,8 +107,23 @@ describe('components/profile-card 相册与故事', () => {
   };
 
   beforeEach(() => {
-    wx.createInnerAudioContext.mockClear();
+    wx.createInnerAudioContext.mockReset();
+    wx.createInnerAudioContext.mockImplementation(() => ({
+      src: '', play: jest.fn(), stop: jest.fn(), destroy: jest.fn(),
+      onEnded: jest.fn(), onError: jest.fn(),
+    }));
     wx.previewImage.mockClear();
+    wx.cloud.getTempFileURL = jest.fn((opts) => {
+      const res = {
+        fileList: opts.fileList.map((id) => ({
+          fileID: id,
+          tempFileURL: 'https://cdn.example/' + id.replace(/^cloud:\/\//, ''),
+        })),
+      };
+      if (typeof opts.success === 'function') opts.success(res);
+      return Promise.resolve(res);
+    });
+    wx.cloud.downloadFile = jest.fn();
   });
 
   test('相册渲染分类与图片，点击预览', () => {
@@ -124,8 +139,11 @@ describe('components/profile-card 相册与故事', () => {
     comp.detach();
   });
 
-  test('头部语音介绍：图标+文案 pill，点击播放第一条并切换为播放中律动图标', () => {
-    const audio = { src: '', play: jest.fn(), stop: jest.fn(), destroy: jest.fn() };
+  test('头部语音介绍：图标+文案 pill，点击播放第一条并切换为播放中律动图标', async () => {
+    const audio = {
+      src: '', play: jest.fn(), stop: jest.fn(), destroy: jest.fn(),
+      onEnded: jest.fn(), onError: jest.fn(),
+    };
     wx.createInnerAudioContext.mockReturnValue(audio);
     const comp = render({ profile: withMedia });
     const head = comp.querySelector('.pc__head');
@@ -135,8 +153,11 @@ describe('components/profile-card 相册与故事', () => {
     expect(voice).toBeTruthy();
     expect(voice.dom.innerHTML).toContain('pc__voice-icon');
     expect(voice.dom.innerHTML).toContain('pc__voice-play');
-    comp.instance.onPlayStory({ currentTarget: { dataset: { index: 0 } } });
-    expect(audio.src).toBe('cloud://s1.mp3');
+    await comp.instance.onPlayStory({ currentTarget: { dataset: { index: 0 } } });
+    expect(wx.cloud.getTempFileURL).toHaveBeenCalledWith(expect.objectContaining({ fileList: ['cloud://s1.mp3'] }));
+    expect(audio.src).toBe('https://cdn.example/s1.mp3');
+    expect(audio.play).toHaveBeenCalledTimes(1);
+    expect(audio.obeyMuteSwitch).toBe(false);
     expect(comp.data.playingIndex).toBe(0);
     const playing = comp.querySelector('.pc__voice--playing');
     expect(playing).toBeTruthy();
@@ -145,8 +166,11 @@ describe('components/profile-card 相册与故事', () => {
     comp.detach();
   });
 
-  test('故事区渲染话题；点播放创建音频并播第一条，再点同一条停止（圆形图标按钮）', () => {
-    const audio = { src: '', play: jest.fn(), stop: jest.fn(), destroy: jest.fn() };
+  test('故事区渲染话题；点播放创建音频并播第一条，再点同一条停止（圆形图标按钮）', async () => {
+    const audio = {
+      src: '', play: jest.fn(), stop: jest.fn(), destroy: jest.fn(),
+      onEnded: jest.fn(), onError: jest.fn(),
+    };
     wx.createInnerAudioContext.mockReturnValue(audio);
     const comp = render({ profile: withMedia });
     const stories = comp.querySelector('.pc__stories');
@@ -157,8 +181,8 @@ describe('components/profile-card 相册与故事', () => {
     expect(btn).toBeTruthy();
     expect(btn.dom.innerHTML).toContain('pc__story-play');
 
-    comp.instance.onPlayStory({ currentTarget: { dataset: { index: 0 } } });
-    expect(audio.src).toBe('cloud://s1.mp3');
+    await comp.instance.onPlayStory({ currentTarget: { dataset: { index: 0 } } });
+    expect(audio.src).toBe('https://cdn.example/s1.mp3');
     expect(audio.play).toHaveBeenCalledTimes(1);
     expect(comp.data.playingIndex).toBe(0);
     const playing = comp.querySelector('.pc__story-voice--playing');
@@ -173,17 +197,42 @@ describe('components/profile-card 相册与故事', () => {
     comp.detach();
   });
 
-  test('切换播放另一条时先停旧条', () => {
-    const audio = { src: '', play: jest.fn(), stop: jest.fn(), destroy: jest.fn() };
+  test('切换播放另一条时先停旧条', async () => {
+    const audio = {
+      src: '', play: jest.fn(), stop: jest.fn(), destroy: jest.fn(),
+      onEnded: jest.fn(), onError: jest.fn(),
+    };
     wx.createInnerAudioContext.mockReturnValue(audio);
     const comp = render({ profile: withMedia });
-    comp.instance.onPlayStory({ currentTarget: { dataset: { index: 0 } } });
-    comp.instance.onPlayStory({ currentTarget: { dataset: { index: 1 } } });
+    await comp.instance.onPlayStory({ currentTarget: { dataset: { index: 0 } } });
+    await comp.instance.onPlayStory({ currentTarget: { dataset: { index: 1 } } });
     expect(audio.stop).toHaveBeenCalled();
-    expect(audio.src).toBe('cloud://s2.mp3');
+    expect(audio.src).toBe('https://cdn.example/s2.mp3');
     expect(comp.data.playingIndex).toBe(1);
     comp.detach(); // Triggers detached lifecycle
     expect(audio.destroy).toHaveBeenCalled();
+  });
+
+  test('云文件临时链接失败时回退下载到本地临时路径再播放', async () => {
+    const audio = {
+      src: '', play: jest.fn(), stop: jest.fn(), destroy: jest.fn(),
+      onEnded: jest.fn(), onError: jest.fn(),
+    };
+    wx.createInnerAudioContext.mockReturnValue(audio);
+    wx.cloud.getTempFileURL = jest.fn((opts) => {
+      if (typeof opts.fail === 'function') opts.fail(new Error('denied'));
+      return Promise.reject(new Error('denied'));
+    });
+    wx.cloud.downloadFile = jest.fn((opts) => {
+      const res = { tempFilePath: '/tmp/s1.mp3' };
+      if (typeof opts.success === 'function') opts.success(res);
+      return Promise.resolve(res);
+    });
+    const comp = render({ profile: withMedia });
+    await comp.instance.onPlayStory({ currentTarget: { dataset: { index: 0 } } });
+    expect(audio.src).toBe('/tmp/s1.mp3');
+    expect(audio.play).toHaveBeenCalledTimes(1);
+    comp.detach();
   });
 });
 
@@ -257,8 +306,29 @@ describe('components/profile-card 紧凑列表模式', () => {
     comp.detach();
   });
 
-  test('紧凑列表语音按钮：位于卡片右上角，纯图标呈现且播放/停止状态切换', () => {
-    const audio = { src: '', play: jest.fn(), stop: jest.fn(), destroy: jest.fn() };
+  beforeEach(() => {
+    wx.createInnerAudioContext.mockReset();
+    wx.createInnerAudioContext.mockImplementation(() => ({
+      src: '', play: jest.fn(), stop: jest.fn(), destroy: jest.fn(),
+      onEnded: jest.fn(), onError: jest.fn(),
+    }));
+    wx.cloud.getTempFileURL = jest.fn((opts) => {
+      const res = {
+        fileList: opts.fileList.map((id) => ({
+          fileID: id,
+          tempFileURL: 'https://cdn.example/' + id.replace(/^cloud:\/\//, ''),
+        })),
+      };
+      if (typeof opts.success === 'function') opts.success(res);
+      return Promise.resolve(res);
+    });
+  });
+
+  test('紧凑列表语音按钮：位于卡片右上角，纯图标呈现且播放/停止状态切换', async () => {
+    const audio = {
+      src: '', play: jest.fn(), stop: jest.fn(), destroy: jest.fn(),
+      onEnded: jest.fn(), onError: jest.fn(),
+    };
     wx.createInnerAudioContext.mockReturnValue(audio);
     const comp = render({ profile: COMPACT, verified: true, compact: true });
 
@@ -278,8 +348,9 @@ describe('components/profile-card 紧凑列表模式', () => {
     expect(albumBadge).toBeTruthy();
     expect(albumBadge.dom.textContent).toContain('2 张生活照');
 
-    comp.instance.onPlayStory({ currentTarget: { dataset: { index: 0 } } });
+    await comp.instance.onPlayStory({ currentTarget: { dataset: { index: 0 } } });
     voice = comp.querySelector('.pcc__voice');
+    expect(audio.src).toBe('https://cdn.example/s1.mp3');
     expect(comp.querySelector('.pcc__voice--playing')).not.toBeNull();
     expect(voice.dom.innerHTML).toContain('pcc__voice-bars');
 
@@ -301,7 +372,7 @@ describe('components/profile-card 紧凑列表模式', () => {
     comp.detach();
   });
 
-  test('语音自然结束或播放失败时复位播放状态', () => {
+  test('语音自然结束或播放失败时复位播放状态', async () => {
     wx.showToast.mockClear();
     const audio = {
       src: '', play: jest.fn(), stop: jest.fn(), destroy: jest.fn(),
@@ -312,19 +383,57 @@ describe('components/profile-card 紧凑列表模式', () => {
     wx.createInnerAudioContext.mockReturnValue(audio);
     const comp = render({ profile: COMPACT, verified: true, compact: true });
 
-    comp.instance.onPlayStory({ currentTarget: { dataset: { index: 0 } } });
+    await comp.instance.onPlayStory({ currentTarget: { dataset: { index: 0 } } });
     expect(comp.data.playingIndex).toBe(0);
     expect(audio.endedCb).toBeDefined();
     expect(audio.errorCb).toBeDefined();
     audio.endedCb();
     expect(comp.data.playingIndex).toBe(-1);
 
-    comp.instance.onPlayStory({ currentTarget: { dataset: { index: 0 } } });
+    await comp.instance.onPlayStory({ currentTarget: { dataset: { index: 0 } } });
     expect(comp.data.playingIndex).toBe(0);
     audio.errorCb();
     expect(comp.data.playingIndex).toBe(-1);
     expect(wx.showToast).toHaveBeenCalledWith(expect.objectContaining({ title: expect.stringContaining('语音播放失败') }));
     comp.detach();
+  });
+
+  test('播放另一个嘉宾时自动暂停上一个嘉宾的语音并复位其按钮', async () => {
+    const audios = [];
+    wx.createInnerAudioContext.mockImplementation(() => {
+      const a = {
+        src: '', play: jest.fn(), stop: jest.fn(), destroy: jest.fn(),
+        onEnded: jest.fn(), onError: jest.fn(),
+      };
+      audios.push(a);
+      return a;
+    });
+    const profileA = Object.assign({}, COMPACT, {
+      basic: Object.assign({}, COMPACT.basic, { nickname: '甲' }),
+      stories: [{ topic: '我的周末', audioFileID: 'cloud://a.mp3' }],
+    });
+    const profileB = Object.assign({}, COMPACT, {
+      basic: Object.assign({}, COMPACT.basic, { nickname: '乙' }),
+      stories: [{ topic: '我的爱好', audioFileID: 'cloud://b.mp3' }],
+    });
+    const compA = render({ profile: profileA, verified: true, compact: true });
+    const compB = render({ profile: profileB, verified: true, compact: true });
+
+    await compA.instance.onPlayStory({ currentTarget: { dataset: { index: 0 } } });
+    expect(compA.data.playingIndex).toBe(0);
+    expect(audios[0].src).toBe('https://cdn.example/a.mp3');
+    expect(audios[0].play).toHaveBeenCalledTimes(1);
+
+    await compB.instance.onPlayStory({ currentTarget: { dataset: { index: 0 } } });
+    expect(audios[0].stop).toHaveBeenCalledTimes(1);
+    expect(compA.data.playingIndex).toBe(-1);
+    expect(compA.querySelector('.pcc__voice--playing')).toBeFalsy();
+    expect(compB.data.playingIndex).toBe(0);
+    expect(audios[1].src).toBe('https://cdn.example/b.mp3');
+    expect(audios[1].play).toHaveBeenCalledTimes(1);
+
+    compA.detach();
+    compB.detach();
   });
 
   test('默认完整模式不渲染紧凑布局', () => {

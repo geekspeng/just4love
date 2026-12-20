@@ -1,5 +1,11 @@
 // components/profile-card/index.js —— 完整资料卡组件（纯展示 + Task 12 的语音/照片交互）
 const { formatAge } = require('../../utils/format.js');
+const {
+  resolveAudioSrc,
+  configureAudio,
+  claimPlayback,
+  releasePlayback,
+} = require('../../utils/audio-player.js');
 
 const TAG_TITLES = {
   hobby: '爱好', personality: '性格', food: '喜欢的食物', media: '喜欢的影视',
@@ -100,6 +106,8 @@ Component({
   },
   lifetimes: {
     detached() {
+      this.invalidatePlayToken();
+      releasePlayback(this);
       if (this._audio) {
         this._audio.destroy();
         this._audio = null;
@@ -117,37 +125,80 @@ Component({
       this.triggerEvent('pass', { profile: this.data.profile });
     },
 
+    invalidatePlayToken() {
+      this._playToken = (this._playToken || 0) + 1;
+      return this._playToken;
+    },
+
+    ensureAudio() {
+      if (this._audio) return this._audio;
+      const audio = wx.createInnerAudioContext();
+      configureAudio(audio);
+      if (typeof audio.onEnded === 'function') {
+        audio.onEnded(() => {
+          if (this._audio !== audio) return;
+          this.invalidatePlayToken();
+          releasePlayback(this);
+          this.setData({ playingIndex: -1 });
+        });
+      }
+      if (typeof audio.onError === 'function') {
+        audio.onError(() => {
+          if (this._audio !== audio) return;
+          this.failPlayback();
+        });
+      }
+      this._audio = audio;
+      return audio;
+    },
+
+    stopPlayback() {
+      this.invalidatePlayToken();
+      releasePlayback(this);
+      if (this._audio) this._audio.stop();
+      this.setData({ playingIndex: -1 });
+    },
+
+    failPlayback() {
+      releasePlayback(this);
+      this.setData({ playingIndex: -1 });
+      if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') {
+        wx.showToast({ title: '语音播放失败，请稍后再试', icon: 'none' });
+      }
+    },
+
     onPlayStory(e) {
       const idx = Number(e.currentTarget.dataset.index);
       const story = this.data.storyList[idx];
-      if (!story || !story.audioFileID) return;
-      if (typeof wx === 'undefined' || typeof wx.createInnerAudioContext !== 'function') return;
-      if (!this._audio) {
-        this._audio = wx.createInnerAudioContext();
-        // 自然播完/播放失败复位按钮状态，避免列表卡片一直显示「播放中」
-        if (typeof this._audio.onEnded === 'function') {
-          this._audio.onEnded(() => this.setData({ playingIndex: -1 }));
-        }
-        if (typeof this._audio.onError === 'function') {
-          this._audio.onError(() => {
-            this.setData({ playingIndex: -1 });
-            if (typeof wx !== 'undefined' && typeof wx.showToast === 'function') {
-              wx.showToast({ title: '语音播放失败，请稍后再试', icon: 'none' });
-            }
-          });
-        }
-      }
+      if (!story || !story.audioFileID) return undefined;
+      if (typeof wx === 'undefined' || typeof wx.createInnerAudioContext !== 'function') return undefined;
       if (this.data.playingIndex === idx) {
-        this._audio.stop();
+        this.stopPlayback();
+        return undefined;
+      }
+      const wasPlaying = this.data.playingIndex !== -1;
+      const token = this.invalidatePlayToken();
+      // 全局单活：如有其他卡片正在播放，先暂停并复位它的按钮
+      claimPlayback(this, () => {
+        this.invalidatePlayToken();
+        if (this._audio) this._audio.stop();
         this.setData({ playingIndex: -1 });
-        return;
-      }
-      if (this.data.playingIndex !== -1) {
-        this._audio.stop();
-      }
-      this._audio.src = story.audioFileID;
-      this._audio.play();
+      });
       this.setData({ playingIndex: idx });
+      return resolveAudioSrc(story.audioFileID).then((src) => {
+        if (this._playToken !== token) return; // 已被切歌/停止/卸载取代
+        if (!src) {
+          this.failPlayback();
+          return;
+        }
+        const audio = this.ensureAudio();
+        if (wasPlaying) audio.stop();
+        audio.src = src;
+        audio.play();
+      }).catch(() => {
+        if (this._playToken !== token) return;
+        this.failPlayback();
+      });
     },
 
     onPreviewAlbum(e) {
