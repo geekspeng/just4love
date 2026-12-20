@@ -14,6 +14,11 @@
   background: linear-gradient(180deg, #C97D6E, #B05248);
   margin-right: 14rpx;
 }
+.agreement__meta {
+  font-size: 22rpx;
+  color: var(--color-text-tertiary);
+  margin: -12rpx 0 24rpx 22rpx;
+}
 .agreement__p {
   font-size: 26rpx;
   line-height: 1.85;

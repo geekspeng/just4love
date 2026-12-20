@@ -67,12 +67,19 @@ function buildDisplay(p) {
     albumList: (p.album || []).slice(0, 3),
   };
 
+  const storyList = p.stories || [];
+  const voiceStoryIndexes = [];
+  storyList.forEach((story, idx) => {
+    if (story && story.audioFileID) voiceStoryIndexes.push(idx);
+  });
+
   return {
     infoRows: rows,
     tagGroups,
     familyText: (about.familyBackground || []).join('、'),
     albumList: p.album || [],
-    storyList: p.stories || [],
+    storyList,
+    voiceStoryIndexes,
     dnaView: dna,
     matchScore,
     compactView,
@@ -93,11 +100,11 @@ Component({
     familyText: '',
     albumList: [],
     storyList: [],
+    voiceStoryIndexes: [],
     dnaView: null,
     matchScore: null,
     compactView: { nickname: '', metaLine: '', jobLine: '', signature: '', tags: [], albumList: [] },
     playingIndex: -1,
-    introPlaying: false,
   },
   observers: {
     profile(p) {
@@ -140,7 +147,7 @@ Component({
           if (this._audio !== audio) return;
           this.invalidatePlayToken();
           releasePlayback(this);
-          this.setData({ playingIndex: -1, introPlaying: false });
+          this.setData({ playingIndex: -1 });
         });
       }
       if (typeof audio.onError === 'function') {
@@ -154,7 +161,7 @@ Component({
     },
 
     resetPlaybackState() {
-      this.setData({ playingIndex: -1, introPlaying: false });
+      this.setData({ playingIndex: -1 });
     },
 
     stopPlayback() {
@@ -177,7 +184,7 @@ Component({
     },
 
     startPlayback(fileID, patch) {
-      const wasPlaying = this.data.playingIndex !== -1 || this.data.introPlaying;
+      const wasPlaying = this.data.playingIndex !== -1;
       const token = this.invalidatePlayToken();
       // 全局单活：如有其他卡片正在播放，先暂停并复位它的按钮
       claimPlayback(this, () => {
@@ -202,16 +209,17 @@ Component({
       });
     },
 
-    onPlayIntro() {
-      const profile = this.data.profile;
-      const fileID = profile && profile.voiceIntroFileID;
-      if (!fileID) return undefined;
+    onPlayRandomStory() {
+      const indexes = this.data.voiceStoryIndexes;
+      if (!indexes.length) return undefined;
       if (!this.canPlayAudio()) return undefined;
-      if (this.data.introPlaying) {
+      if (this.data.playingIndex !== -1) {
         this.stopPlayback();
         return undefined;
       }
-      return this.startPlayback(fileID, { introPlaying: true, playingIndex: -1 });
+      const idx = indexes[Math.floor(Math.random() * indexes.length)];
+      const story = this.data.storyList[idx];
+      return this.startPlayback(story.audioFileID, { playingIndex: idx });
     },
 
     onPlayStory(e) {
@@ -223,7 +231,7 @@ Component({
         this.stopPlayback();
         return undefined;
       }
-      return this.startPlayback(story.audioFileID, { playingIndex: idx, introPlaying: false });
+      return this.startPlayback(story.audioFileID, { playingIndex: idx });
     },
 
     onPreviewAlbum(e) {

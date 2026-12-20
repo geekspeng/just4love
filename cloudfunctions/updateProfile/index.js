@@ -1,11 +1,10 @@
 // updateProfile 云函数 —— 保存我的资料
-// patch 顶层仅允许 basic/about/privacy/album/stories/tags/voiceIntroFileID，且为完整段对象（整段替换）。
-// voiceIntroFileID 为顶层字符串字段（语音自我介绍，独立于 stories）。
+// patch 顶层仅允许 basic/about/privacy/album/stories/tags，且为完整段对象（整段替换）。
 // basic.nickname/gender/birthday/constellation 仅在 basicInit 前可写；
 // 首次三者齐备即置 basicInit=true（之后锁定，同值重提允许）。
 // 注意：模块顶层不得 require('wx-server-sdk')（集成测试直接 require 本文件）。
 
-const PATCH_KEYS = ['basic', 'about', 'privacy', 'album', 'stories', 'tags', 'voiceIntroFileID'];
+const PATCH_KEYS = ['basic', 'about', 'privacy', 'album', 'stories', 'tags'];
 const LOCKED_BASIC = ['nickname', 'gender', 'birthday', 'constellation'];
 const BASIC_KEYS = LOCKED_BASIC.concat(['avatarFileID', 'signature']);
 const ABOUT_KEYS = [
@@ -139,11 +138,6 @@ function sanitizePatch(patch, existing) {
     out.tags = nt;
   }
 
-  if (patch.voiceIntroFileID !== undefined) {
-    if (!isStr(patch.voiceIntroFileID)) return { error: 'invalid voiceIntroFileID' };
-    out.voiceIntroFileID = patch.voiceIntroFileID;
-  }
-
   const initNow = !lockedInit && !!(out.basic && out.basic.nickname && out.basic.gender && out.basic.birthday);
   return { patch: out, initNow };
 }
@@ -159,7 +153,6 @@ async function updateProfileByOpenid(openid, patch, db) {
   const existing = existingArr.data[0] || {
     openid, userId: user._id, basicInit: false,
     basic: {}, about: {}, privacy: {}, album: [], stories: [], tags: {},
-    voiceIntroFileID: '',
   };
 
   const sanitized = sanitizePatch(patch, existing);

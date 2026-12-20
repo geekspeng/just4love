@@ -2,7 +2,7 @@
   "name": "just4love",
   "version": "0.1.0",
   "private": true,
-  "description": "just4love —— 类「牵手」相亲微信小程序（云开发）骨架",
+  "description": "遇见爱（just4love）—— 类「牵手」相亲微信小程序（云开发）",
   "scripts": {
     "test": "jest --config tests/jest.config.js --selectProjects unit integration",
     "test:unit": "jest --config tests/jest.config.js --selectProjects unit",

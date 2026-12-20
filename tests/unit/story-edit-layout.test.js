@@ -27,14 +27,15 @@ describe('故事编辑页试听按钮布局', () => {
     expect(play).toMatch(/box-sizing:\s*border-box;/);
   });
 
-  test('语音介绍与故事试听按钮文案紧贴，不带缩进换行空白导致视觉偏移', () => {
+  test('故事试听按钮文案紧贴，不带缩进换行空白导致视觉偏移', () => {
     const buttons = WXML.match(/<(?:view|text)[^>]*class="story__play[\s\S]*?<\/(?:view|text)>/g) || [];
-    expect(buttons).toHaveLength(2);
-    const intro = buttons.find((b) => b.includes('onToggleIntroPlay'));
-    const story = buttons.find((b) => b.includes('onTogglePlay'));
-    expect(intro).toBeTruthy();
-    expect(intro).toMatch(/>\{\{introPlaying \? '■ 停止' : '▶ 试听'\}\}<\/(?:view|text)>/);
-    expect(story).toBeTruthy();
+    expect(buttons).toHaveLength(1);
+    const story = buttons[0];
+    expect(story).toContain('onTogglePlay');
     expect(story).toMatch(/>\{\{playingIndex === index \? '■ 停止' : '▶ 试听'\}\}<\/(?:view|text)>/);
+  });
+
+  test('仅保留语音故事，不再渲染独立语音自我介绍卡片', () => {
+    expect(WXML).not.toMatch(/onTapIntroRecord|onToggleIntroPlay|onDeleteIntro|语音自我介绍/);
   });
 });

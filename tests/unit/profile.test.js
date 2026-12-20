@@ -14,7 +14,7 @@ describe('utils/profile', () => {
     expect(p.privacy.asset).toEqual({ house: '', car: '', income: '' });
     expect(p.album).toEqual([]);
     expect(p.stories).toEqual([]);
-    expect(p.voiceIntroFileID).toBe('');
+    expect(p).not.toHaveProperty('voiceIntroFileID');
     expect(p.tags).toEqual({ hobby: [], personality: [], food: [], media: [] });
   });
 

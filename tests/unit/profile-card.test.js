@@ -96,7 +96,6 @@ describe('components/profile-card 相册与故事', () => {
   const withMedia = {
     basic: { guestNo: 'J0001', nickname: '小鱼' },
     about: {},
-    voiceIntroFileID: 'cloud://intro.mp3',
     album: [
       { category: '日常生活', fileID: 'cloud://1.jpg' },
       { category: '旅行经历', fileID: 'cloud://2.jpg' },
@@ -135,53 +134,55 @@ describe('components/profile-card 相册与故事', () => {
     comp.detach();
   });
 
-  test('头部语音介绍：独立播放 voiceIntroFileID 并切换为播放中律动图标', async () => {
+  test('头部随机播放语音故事：从有音频的故事中随机播放并切换为播放中律动图标', async () => {
     const audio = {
       src: '', play: jest.fn(), stop: jest.fn(), destroy: jest.fn(),
       onEnded: jest.fn(), onError: jest.fn(),
     };
     wx.createInnerAudioContext.mockReturnValue(audio);
+    const randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0.9);
     const comp = render({ profile: withMedia });
     const head = comp.querySelector('.pc__head');
-    expect(head.dom.textContent).toContain('播放语音介绍');
+    expect(head.dom.textContent).toContain('随机播放语音故事');
     expect(comp.dom.innerHTML).not.toContain('▶');
     const voice = comp.querySelector('.pc__voice');
     expect(voice).toBeTruthy();
     expect(voice.dom.innerHTML).toContain('pc__voice-icon');
     expect(voice.dom.innerHTML).toContain('pc__voice-play');
-    await comp.instance.onPlayIntro();
-    expect(wx.cloud.downloadFile).toHaveBeenCalledWith(expect.objectContaining({ fileID: 'cloud://intro.mp3' }));
-    expect(audio.src).toBe('/tmp/intro.mp3');
+    await comp.instance.onPlayRandomStory();
+    expect(randomSpy).toHaveBeenCalled();
+    expect(wx.cloud.downloadFile).toHaveBeenCalledWith(expect.objectContaining({ fileID: 'cloud://s2.mp3' }));
+    expect(audio.src).toBe('/tmp/s2.mp3');
     expect(audio.play).toHaveBeenCalledTimes(1);
     expect(audio.obeyMuteSwitch).toBe(false);
-    expect(comp.data.introPlaying).toBe(true);
-    expect(comp.data.playingIndex).toBe(-1);
+    expect(comp.data.playingIndex).toBe(1);
     const playing = comp.querySelector('.pc__voice--playing');
     expect(playing).toBeTruthy();
     expect(playing.dom.innerHTML).toContain('pc__voice-bars');
     expect(playing.dom.textContent).toContain('播放中');
 
-    comp.instance.onPlayIntro();
+    comp.instance.onPlayRandomStory();
     expect(audio.stop).toHaveBeenCalled();
-    expect(comp.data.introPlaying).toBe(false);
+    expect(comp.data.playingIndex).toBe(-1);
     expect(comp.querySelector('.pc__voice--playing')).toBeFalsy();
+    randomSpy.mockRestore();
     comp.detach();
   });
 
-  test('无语音介绍时头部不渲染语音按钮（不被故事替代）；仅介绍时故事区隐藏', () => {
-    const noIntro = render({
-      profile: Object.assign({}, withMedia, { voiceIntroFileID: '' }),
-    });
-    expect(noIntro.querySelector('.pc__voice')).toBeFalsy();
-    expect(noIntro.querySelector('.pc__story-voice')).toBeTruthy();
-    noIntro.detach();
-
-    const introOnly = render({
+  test('无可用语音故事时头部不渲染语音按钮；只有无音频故事时故事区仍渲染', () => {
+    const none = render({
       profile: Object.assign({}, withMedia, { stories: [] }),
     });
-    expect(introOnly.querySelector('.pc__voice')).toBeTruthy();
-    expect(introOnly.querySelector('.pc__stories')).toBeFalsy();
-    introOnly.detach();
+    expect(none.querySelector('.pc__voice')).toBeFalsy();
+    expect(none.querySelector('.pc__stories')).toBeFalsy();
+    none.detach();
+
+    const silent = render({
+      profile: Object.assign({}, withMedia, { stories: [{ topic: '无语音' }] }),
+    });
+    expect(silent.querySelector('.pc__voice')).toBeFalsy();
+    expect(silent.querySelector('.pc__stories').dom.textContent).toContain('无语音');
+    silent.detach();
   });
 
   test('故事区渲染话题；点播放创建音频并播第一条，再点同一条停止（圆形图标按钮）', async () => {
@@ -231,26 +232,31 @@ describe('components/profile-card 相册与故事', () => {
     expect(audio.destroy).toHaveBeenCalled();
   });
 
-  test('介绍与故事互斥：播放介绍后切故事会先停旧语音并复位介绍状态，反之亦然', async () => {
+  test('头部随机播放与故事列表互斥：列表点播后头部高亮，头部点击停止', async () => {
     const audio = {
       src: '', play: jest.fn(), stop: jest.fn(), destroy: jest.fn(),
       onEnded: jest.fn(), onError: jest.fn(),
     };
     wx.createInnerAudioContext.mockReturnValue(audio);
+    const randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0);
     const comp = render({ profile: withMedia });
-    await comp.instance.onPlayIntro();
-    expect(comp.data.introPlaying).toBe(true);
-    await comp.instance.onPlayStory({ currentTarget: { dataset: { index: 0 } } });
+    await comp.instance.onPlayStory({ currentTarget: { dataset: { index: 1 } } });
+    expect(comp.data.playingIndex).toBe(1);
+    expect(comp.querySelector('.pc__voice--playing')).toBeTruthy();
+
+    comp.instance.onPlayRandomStory();
     expect(audio.stop).toHaveBeenCalled();
-    expect(comp.data.introPlaying).toBe(false);
+    expect(comp.data.playingIndex).toBe(-1);
+    expect(comp.querySelector('.pc__voice--playing')).toBeFalsy();
+
+    await comp.instance.onPlayRandomStory();
     expect(comp.data.playingIndex).toBe(0);
     expect(audio.src).toBe('/tmp/s1.mp3');
-
-    await comp.instance.onPlayIntro();
+    await comp.instance.onPlayStory({ currentTarget: { dataset: { index: 1 } } });
     expect(audio.stop).toHaveBeenCalledTimes(2);
-    expect(comp.data.introPlaying).toBe(true);
-    expect(comp.data.playingIndex).toBe(-1);
-    expect(audio.src).toBe('/tmp/intro.mp3');
+    expect(comp.data.playingIndex).toBe(1);
+    expect(comp.querySelector('.pc__voice--playing')).toBeTruthy();
+    randomSpy.mockRestore();
     comp.detach();
   });
 
@@ -324,7 +330,6 @@ describe('components/profile-card 恋爱 DNA 与匹配度', () => {
 
 describe('components/profile-card 紧凑列表模式', () => {
   const COMPACT = Object.assign({}, FULL, {
-    voiceIntroFileID: 'cloud://intro.mp3',
     album: [
       { category: '日常生活', fileID: 'cloud://c1.jpg' },
       { category: '旅行经历', fileID: 'cloud://c2.jpg' },
@@ -362,12 +367,13 @@ describe('components/profile-card 紧凑列表模式', () => {
     wx.cloud.getTempFileURL = jest.fn();
   });
 
-  test('紧凑列表语音按钮：位于卡片右上角，纯图标呈现且播放/停止状态切换', async () => {
+  test('紧凑列表语音按钮：位于卡片右上角，随机播放语音故事且状态切换', async () => {
     const audio = {
       src: '', play: jest.fn(), stop: jest.fn(), destroy: jest.fn(),
       onEnded: jest.fn(), onError: jest.fn(),
     };
     wx.createInnerAudioContext.mockReturnValue(audio);
+    const randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0);
     const comp = render({ profile: COMPACT, verified: true, compact: true });
 
     const top = comp.querySelector('.pcc__top');
@@ -378,7 +384,6 @@ describe('components/profile-card 紧凑列表模式', () => {
     expect(voice.dom.innerHTML).toContain('pcc__voice-icon');
     expect(voice.dom.innerHTML).toContain('pcc__voice-play');
     expect(voice.dom.innerHTML).not.toContain('pcc__voice-copy');
-    expect(voice.dom.textContent).not.toContain('语音介绍');
     expect(voice.dom.textContent).not.toContain('播放中');
     expect(comp.querySelector('.pcc__footer')).toBeFalsy();
     expect(comp.querySelector('.pcc__chevron')).toBeFalsy();
@@ -386,24 +391,25 @@ describe('components/profile-card 紧凑列表模式', () => {
     expect(albumBadge).toBeTruthy();
     expect(albumBadge.dom.textContent).toContain('2 张生活照');
 
-    await comp.instance.onPlayIntro();
+    await comp.instance.onPlayRandomStory();
     voice = comp.querySelector('.pcc__voice');
-    expect(audio.src).toBe('/tmp/intro.mp3');
-    expect(comp.data.introPlaying).toBe(true);
-    expect(comp.data.playingIndex).toBe(-1);
+    expect(randomSpy).toHaveBeenCalled();
+    expect(audio.src).toBe('/tmp/s1.mp3');
+    expect(comp.data.playingIndex).toBe(0);
     expect(comp.querySelector('.pcc__voice--playing')).not.toBeNull();
     expect(voice.dom.innerHTML).toContain('pcc__voice-bars');
 
-    comp.instance.onPlayIntro();
+    comp.instance.onPlayRandomStory();
     voice = comp.querySelector('.pcc__voice');
     expect(voice.dom.innerHTML).toContain('pcc__voice-play');
-    expect(comp.data.introPlaying).toBe(false);
+    expect(comp.data.playingIndex).toBe(-1);
+    randomSpy.mockRestore();
     comp.detach();
   });
 
-  test('无语音介绍时不渲染右上角语音按钮（故事不替代介绍）', () => {
+  test('无可播放语音故事时不渲染右上角语音按钮', () => {
     const comp = render({
-      profile: Object.assign({}, COMPACT, { voiceIntroFileID: '' }),
+      profile: Object.assign({}, COMPACT, { stories: [{ topic: '无语音' }] }),
       verified: true,
       compact: true,
     });
@@ -423,18 +429,16 @@ describe('components/profile-card 紧凑列表模式', () => {
     wx.createInnerAudioContext.mockReturnValue(audio);
     const comp = render({ profile: COMPACT, verified: true, compact: true });
 
-    await comp.instance.onPlayIntro();
-    expect(comp.data.introPlaying).toBe(true);
+    await comp.instance.onPlayRandomStory();
+    expect(comp.data.playingIndex).toBe(0);
     expect(audio.endedCb).toBeDefined();
     expect(audio.errorCb).toBeDefined();
     audio.endedCb();
-    expect(comp.data.introPlaying).toBe(false);
     expect(comp.data.playingIndex).toBe(-1);
 
-    await comp.instance.onPlayIntro();
-    expect(comp.data.introPlaying).toBe(true);
+    await comp.instance.onPlayRandomStory();
+    expect(comp.data.playingIndex).toBe(0);
     audio.errorCb();
-    expect(comp.data.introPlaying).toBe(false);
     expect(comp.data.playingIndex).toBe(-1);
     expect(wx.showToast).toHaveBeenCalledWith(expect.objectContaining({ title: expect.stringContaining('语音播放失败') }));
     comp.detach();
@@ -451,29 +455,27 @@ describe('components/profile-card 紧凑列表模式', () => {
       return a;
     });
     const profileA = Object.assign({}, COMPACT, {
-      voiceIntroFileID: 'cloud://a.mp3',
       basic: Object.assign({}, COMPACT.basic, { nickname: '甲' }),
       stories: [{ topic: '我的周末', audioFileID: 'cloud://a-story.mp3' }],
     });
     const profileB = Object.assign({}, COMPACT, {
-      voiceIntroFileID: 'cloud://b.mp3',
       basic: Object.assign({}, COMPACT.basic, { nickname: '乙' }),
       stories: [{ topic: '我的爱好', audioFileID: 'cloud://b-story.mp3' }],
     });
     const compA = render({ profile: profileA, verified: true, compact: true });
     const compB = render({ profile: profileB, verified: true, compact: true });
 
-    await compA.instance.onPlayIntro();
-    expect(compA.data.introPlaying).toBe(true);
-    expect(audios[0].src).toBe('/tmp/a.mp3');
+    await compA.instance.onPlayRandomStory();
+    expect(compA.data.playingIndex).toBe(0);
+    expect(audios[0].src).toBe('/tmp/a-story.mp3');
     expect(audios[0].play).toHaveBeenCalledTimes(1);
 
-    await compB.instance.onPlayIntro();
+    await compB.instance.onPlayRandomStory();
     expect(audios[0].stop).toHaveBeenCalledTimes(1);
-    expect(compA.data.introPlaying).toBe(false);
+    expect(compA.data.playingIndex).toBe(-1);
     expect(compA.querySelector('.pcc__voice--playing')).toBeFalsy();
-    expect(compB.data.introPlaying).toBe(true);
-    expect(audios[1].src).toBe('/tmp/b.mp3');
+    expect(compB.data.playingIndex).toBe(0);
+    expect(audios[1].src).toBe('/tmp/b-story.mp3');
     expect(audios[1].play).toHaveBeenCalledTimes(1);
 
     compA.detach();
@@ -493,7 +495,6 @@ describe('components/profile-card 边界与异常分支', () => {
   const STORY_PROFILE = {
     basic: { guestNo: 'J1', nickname: '甲' },
     about: {},
-    voiceIntroFileID: 'cloud://intro.mp3',
     album: [{ category: '日常', fileID: 'cloud://1.jpg' }],
     stories: [
       { topic: '无语音' },
@@ -564,28 +565,28 @@ describe('components/profile-card 边界与异常分支', () => {
     comp.detach();
   });
 
-  test('onPlayIntro：资料缺省/无语音介绍/无音频能力时直接返回', async () => {
+  test('onPlayRandomStory：资料缺省/无可用故事/无音频能力时直接返回', async () => {
     const nullProfile = render({ profile: null });
-    expect(await nullProfile.instance.onPlayIntro()).toBeUndefined();
+    expect(await nullProfile.instance.onPlayRandomStory()).toBeUndefined();
     nullProfile.detach();
 
     const empty = render({ profile: {} });
-    expect(await empty.instance.onPlayIntro()).toBeUndefined();
+    expect(await empty.instance.onPlayRandomStory()).toBeUndefined();
     empty.detach();
 
-    const noIntro = render({ profile: Object.assign({}, STORY_PROFILE, { voiceIntroFileID: '' }) });
-    expect(await noIntro.instance.onPlayIntro()).toBeUndefined();
-    noIntro.detach();
+    const silent = render({ profile: { stories: [{ topic: '无语音' }] } });
+    expect(await silent.instance.onPlayRandomStory()).toBeUndefined();
+    silent.detach();
 
     const noAbility = render({ profile: STORY_PROFILE });
     const originalCreate = wx.createInnerAudioContext;
     wx.createInnerAudioContext = undefined;
-    expect(await noAbility.instance.onPlayIntro()).toBeUndefined();
+    expect(await noAbility.instance.onPlayRandomStory()).toBeUndefined();
     wx.createInnerAudioContext = originalCreate;
 
     const originalWx = global.wx;
     delete global.wx;
-    expect(await noAbility.instance.onPlayIntro()).toBeUndefined();
+    expect(await noAbility.instance.onPlayRandomStory()).toBeUndefined();
     global.wx = originalWx;
     noAbility.detach();
   });

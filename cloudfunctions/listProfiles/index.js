@@ -146,7 +146,6 @@ function toCardVO(p, role) {
     about: p.about || {},
     album: p.album || [],
     stories: p.stories || [],
-    voiceIntroFileID: p.voiceIntroFileID || '',
     tags: p.tags || {},
     verified: VERIFIED_ROLES.indexOf(role) >= 0,
     dna: dnaToSummary(p.dna),

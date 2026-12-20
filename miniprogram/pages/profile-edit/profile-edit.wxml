@@ -28,7 +28,7 @@
             class="{{draft.basicInit ? 'edit__cell--locked' : ''}}"
             bind:tap="onOpenBirthday" />
 
-    <view class="edit__row">
+    <view class="edit__row edit__row--last">
       <text class="edit__label">个性签名</text>
       <input class="edit__input" maxlength="50" value="{{draft.basic.signature}}"
              bindinput="onInput" data-path="basic.signature" placeholder="一句话介绍自己" />
@@ -100,6 +100,7 @@
     <t-cell title="喝酒" note="{{draft.about.drink || '请选择'}}" arrow hover
             bind:tap="onOpenPicker" data-field="about.drink" />
     <t-cell title="打牌" note="{{draft.about.gamble || '请选择'}}" arrow hover
+            bordered="{{false}}"
             bind:tap="onOpenPicker" data-field="about.gamble" />
   </view>
 

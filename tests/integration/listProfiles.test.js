@@ -61,14 +61,14 @@ describe('cloudfunctions/listProfiles', () => {
     expect(res.page).toBe(1);
   });
 
-  test('CardVO 透出顶层 voiceIntroFileID', async () => {
+  test('CardVO 不透出已移除的 voiceIntroFileID（兼容旧资料字段）', async () => {
     const db = seed();
     await db.collection('profiles').doc('pB').update({ data: { voiceIntroFileID: 'cloud://intro-b.mp3' } });
     const res = await listProfilesByOpenid('o-viewer', {}, 1, 10, db);
     const byId = {};
     res.list.forEach((p) => { byId[p._id] = p; });
-    expect(byId.pB.voiceIntroFileID).toBe('cloud://intro-b.mp3');
-    expect(byId.pD.voiceIntroFileID).toBe('');
+    expect(byId.pB).not.toHaveProperty('voiceIntroFileID');
+    expect(byId.pD).not.toHaveProperty('voiceIntroFileID');
   });
 
   test('分页：pageSize+1 探测 hasMore', async () => {
@@ -112,7 +112,7 @@ describe('cloudfunctions/listProfiles', () => {
     expect(res.list.map((p) => p._id)).toEqual(['pB']);
     const vo = res.list[0];
     expect(Object.keys(vo).sort()).toEqual([
-      '_id', 'about', 'album', 'basic', 'dna', 'matchScore', 'stories', 'tags', 'verified', 'voiceIntroFileID',
+      '_id', 'about', 'album', 'basic', 'dna', 'matchScore', 'stories', 'tags', 'verified',
     ]);
     expect(vo.dna).toBeNull();
     expect(vo.matchScore).toBe(100); // 查看者 pSelf 与 pB 默认标签均为 旅行 → 标签分 100
@@ -654,7 +654,7 @@ describe('listProfiles 额外边界', () => {
     });
     const res = await listProfilesByOpenid('o-stranger', {}, 1, 10, db);
     expect(res.list).toEqual([{
-      _id: 'pBare', basic: {}, about: {}, album: [], stories: [], voiceIntroFileID: '', tags: {},
+      _id: 'pBare', basic: {}, about: {}, album: [], stories: [], tags: {},
       verified: false, dna: null, matchScore: null,
     }]);
     const emptyOpenid = await listProfilesByOpenid('', {}, 1, 10, db);

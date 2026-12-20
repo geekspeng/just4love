@@ -21,7 +21,7 @@
   "window": {
     "backgroundTextStyle": "light",
     "navigationBarBackgroundColor": "#ffffff",
-    "navigationBarTitleText": "just4love",
+    "navigationBarTitleText": "遇见爱",
     "navigationBarTextStyle": "black",
     "backgroundColor": "#F8F5F2"
   },
@@ -52,5 +52,6 @@
     ]
   },
   "sitemapLocation": "sitemap.json",
-  "style": "v2"
+  "style": "v2",
+  "lazyCodeLoading": "requiredComponents"
 }

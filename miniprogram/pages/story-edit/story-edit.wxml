@@ -1,26 +1,5 @@
 <view class="container story">
-  <view class="text-secondary story__tip">先录制一段语音自我介绍，再录制最多 5 段语音故事，每段 ≤60 秒</view>
-
-  <view class="card story__item">
-    <view class="story__row story__row--topic">
-      <text class="story__topic">语音自我介绍</text>
-    </view>
-
-    <view class="story__row story__row--ops">
-      <text
-        wx:if="{{!recordingIntro}}"
-        class="story__rec text-primary"
-        bindtap="onTapIntroRecord"
-      >{{voiceIntroFileID ? '重新录制' : '● 开始录音'}}</text>
-      <text wx:else class="story__rec story__rec--on" bindtap="onTapStop">■ 结束录音</text>
-
-      <view wx:if="{{voiceIntroFileID}}"
-            class="story__play {{introPlaying ? 'story__play--on' : ''}}"
-            bindtap="onToggleIntroPlay">{{introPlaying ? '■ 停止' : '▶ 试听'}}</view>
-
-      <text wx:if="{{voiceIntroFileID}}" class="story__del text-secondary" bindtap="onDeleteIntro">删除</text>
-    </view>
-  </view>
+  <view class="text-secondary story__tip">录制最多 5 段语音故事，每段 ≤60 秒</view>
 
   <view class="card story__item" wx:for="{{stories}}" wx:key="index">
     <view class="story__row story__row--topic" bindtap="onOpenTopic" data-index="{{index}}">
