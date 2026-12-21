@@ -70,11 +70,17 @@ describe('filter-panel 行内下拉浮层布局', () => {
     expect(actions).not.toMatch(/position:\s*fixed;/);
   });
 
-  test('遇见页筛选组件宿主提升层级，浮层可盖住后续列表', () => {
+  test('遇见页筛选吸顶固定，滚动列表时不随内容滚走且遮住下方卡片', () => {
     const host = RECOMMEND_WXSS.match(/\.recommend__filter\s*\{([^}]*)\}/);
     expect(host).not.toBeNull();
-    expect(host[1]).toMatch(/position:\s*relative;/);
+    expect(host[1]).toMatch(/position:\s*sticky;/);
+    expect(host[1]).toMatch(/top:\s*0;/);
     expect(host[1]).toMatch(/z-index:\s*\d+;/);
+    expect(host[1]).toMatch(/background:/);
+    // 全宽不透明底栏覆盖列表滚动缝隙，顶部内边距避免卡片贴住导航栏
+    expect(host[1]).toMatch(/margin:\s*0\s+-24rpx\s+0;/);
+    expect(host[1]).toMatch(/padding:\s*24rpx\s+24rpx;/);
+    expect(RECOMMEND_WXSS).toMatch(/\.recommend\s*\{[^}]*padding-top:\s*0;/);
   });
 
   test('筛选面板字号统一：标签与选项一致，TDesign chip/tag/按钮按统一字号覆盖', () => {

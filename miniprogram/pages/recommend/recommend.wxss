@@ -1,13 +1,21 @@
+.recommend {
+  padding-top: 0;
+}
 .recommend__list {
   display: flex;
   flex-direction: column;
   gap: 24rpx;
 }
+/* 筛选条吸顶：全宽不透明底栏覆盖列表滚动缝隙，避免卡片从圆角/左右留白处露出 */
 .recommend__filter {
   display: block;
-  margin-bottom: 24rpx;
-  position: relative;
+  position: sticky;
+  top: 0;
   z-index: 20;
+  margin: 0 -24rpx 0;
+  padding: 24rpx 24rpx;
+  background: var(--color-bg, #F8F5F2);
+  box-sizing: border-box;
 }
 .recommend__empty {
   margin-top: 120rpx;
