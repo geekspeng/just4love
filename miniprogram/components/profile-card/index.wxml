@@ -5,6 +5,7 @@
       <view class="pcc__title-row">
         <text class="pcc__name">{{compactView.nickname}}</text>
         <text wx:if="{{verified}}" class="pcc__badge pcc__badge--verify">已实名</text>
+        <text wx:if="{{liked}}" class="pcc__badge pcc__badge--liked">已心动</text>
         <text wx:if="{{matchScore !== null}}" class="pcc__badge pcc__badge--match">匹配度 {{matchScore}}%</text>
       </view>
       <view wx:if="{{compactView.metaLine}}" class="pcc__meta">{{compactView.metaLine}}</view>
@@ -55,23 +56,6 @@
       <view class="pc__no text-secondary">{{profile.basic.guestNo || ''}} {{verified ? '· 已实名' : '· 未实名'}}</view>
       <text wx:if="{{matchScore !== null}}" class="pc__match">匹配度 {{matchScore}}%</text>
       <view wx:if="{{profile.basic.signature}}" class="pc__signature">{{profile.basic.signature}}</view>
-      <view
-        wx:if="{{voiceStoryIndexes.length}}"
-        class="pc__voice {{playingIndex !== -1 ? 'pc__voice--playing' : ''}}"
-        catchtap="onPlayRandomStory"
-        aria-role="button"
-        aria-label="{{playingIndex !== -1 ? '停止播放语音故事' : '随机播放语音故事'}}"
-      >
-        <view class="pc__voice-icon">
-          <view wx:if="{{playingIndex !== -1}}" class="pc__voice-bars">
-            <view class="pc__voice-bar pc__voice-bar--1"></view>
-            <view class="pc__voice-bar pc__voice-bar--2"></view>
-            <view class="pc__voice-bar pc__voice-bar--3"></view>
-          </view>
-          <view wx:else class="pc__voice-play"></view>
-        </view>
-        <text class="pc__voice-copy">{{playingIndex !== -1 ? '播放中，点击停止' : '随机播放语音故事'}}</text>
-      </view>
     </view>
   </view>
 

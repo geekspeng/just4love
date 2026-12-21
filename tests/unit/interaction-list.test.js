@@ -1,7 +1,11 @@
 // tests/unit/interaction-list.test.js —— 互动列表四类入口（谁看过我/喜欢我的/我心动的/我无感的）
 jest.mock('../../miniprogram/utils/request.js', () => ({ callFunction: jest.fn() }));
+jest.mock('../../miniprogram/utils/liked-cache.js', () => ({ clearLiked: jest.fn() }));
+jest.mock('../../miniprogram/utils/passed-cache.js', () => ({ clearPassed: jest.fn() }));
 
 const { callFunction } = require('../../miniprogram/utils/request.js');
+const { clearLiked } = require('../../miniprogram/utils/liked-cache.js');
+const { clearPassed } = require('../../miniprogram/utils/passed-cache.js');
 
 let pageConfig;
 
@@ -10,6 +14,7 @@ beforeAll(() => {
   global.wx = {
     setNavigationBarTitle: jest.fn(),
     showToast: jest.fn(),
+    showModal: jest.fn(),
     navigateTo: jest.fn(),
   };
   jest.isolateModules(() => {
@@ -56,6 +61,9 @@ describe('pages/interaction-list', () => {
       expect(ctx.data.emptyDesc).toBe(c.empty);
       expect(ctx.data.list.map((i) => i.subtitle)).toEqual(c.subs);
       expect(ctx.data.list.map((i) => i.showMatch)).toEqual(c.showMatch);
+      expect(ctx.data.removable).toBe(c.type === 'liked' || c.type === 'passed');
+      if (ctx.data.removable) expect(ctx.data.removeTip).toBeTruthy();
+      else expect(ctx.data.removeTip).toBe('');
     }
   });
 
@@ -115,5 +123,94 @@ describe('pages/interaction-list', () => {
     wx.navigateTo.mockClear();
     pageConfig.onTapItem.call(makeCtx(), { currentTarget: { dataset: {} } });
     expect(wx.navigateTo).not.toHaveBeenCalled();
+  });
+
+  test('onTapRemove：无 id/非可移除类型/移除进行中均忽略', () => {
+    wx.showModal.mockClear();
+    pageConfig.onTapRemove.call(makeCtx(), { currentTarget: { dataset: {} } });
+    const view = makeCtx();
+    view.data.type = 'view';
+    pageConfig.onTapRemove.call(view, { currentTarget: { dataset: { id: 'p1' } } });
+    const busy = makeCtx();
+    busy.data.type = 'liked';
+    busy.data.removingId = 'p2';
+    pageConfig.onTapRemove.call(busy, { currentTarget: { dataset: { id: 'p1' } } });
+    expect(wx.showModal).not.toHaveBeenCalled();
+  });
+
+  test('onTapRemove：取消不调用云函数；确认触发移除并清缓存、过滤列表', async () => {
+    callFunction.mockClear();
+    clearLiked.mockReset();
+    wx.showToast.mockClear();
+    wx.showModal.mockImplementationOnce((opts) => opts.success({ confirm: false }));
+    const ctx = makeCtx();
+    ctx.data.type = 'liked';
+    ctx.data.removeTip = '确认移除？';
+    pageConfig.onTapRemove.call(ctx, { currentTarget: { dataset: { id: 'p1' } } });
+    expect(wx.showModal).toHaveBeenCalledWith(expect.objectContaining({
+      title: '移除确认', content: '确认移除？', confirmText: '移除',
+    }));
+    expect(callFunction).not.toHaveBeenCalled();
+
+    callFunction.mockResolvedValueOnce({ removed: true });
+    wx.showModal.mockImplementationOnce((opts) => opts.success({ confirm: true }));
+    ctx.data.list = [{ profileId: 'p1' }, { profileId: 'p2' }];
+    pageConfig.onTapRemove.call(ctx, { currentTarget: { dataset: { id: 'p1' } } });
+    await flush();
+    expect(callFunction).toHaveBeenCalledWith('interact', { targetProfileId: 'p1', type: 'remove' });
+    expect(clearLiked).toHaveBeenCalledWith('p1');
+    expect(clearPassed).not.toHaveBeenCalled();
+    expect(ctx.data.list).toEqual([{ profileId: 'p2' }]);
+    expect(ctx.data.removingId).toBe('');
+    expect(wx.showToast).toHaveBeenCalledWith({ title: '已移除', icon: 'none' });
+  });
+
+  test('removeItem：无感列表走 clearPassed；失败提示且不移除；进行中防重入', async () => {
+    callFunction.mockClear();
+    clearLiked.mockReset();
+    clearPassed.mockReset();
+    wx.showToast.mockClear();
+    const busy = makeCtx();
+    busy.data.removingId = 'p0';
+    await pageConfig.removeItem.call(busy, 'p1', 'passed');
+    expect(callFunction).not.toHaveBeenCalled();
+
+    callFunction.mockResolvedValueOnce({ removed: true });
+    const made = makeCtx();
+    made.data.type = 'passed';
+    made.data.list = [{ profileId: 'p1' }, { profileId: 'p2' }];
+    await pageConfig.removeItem.call(made, 'p1', 'passed');
+    expect(clearPassed).toHaveBeenCalledWith('p1');
+    expect(clearLiked).not.toHaveBeenCalled();
+    expect(made.data.list).toEqual([{ profileId: 'p2' }]);
+
+    callFunction.mockResolvedValueOnce({ error: 'internal error' });
+    wx.showToast.mockClear();
+    const failed = makeCtx();
+    failed.data.list = [{ profileId: 'p1' }];
+    await pageConfig.removeItem.call(failed, 'p1', 'liked');
+    expect(failed.data.removingId).toBe('');
+    expect(failed.data.list).toEqual([{ profileId: 'p1' }]);
+    expect(wx.showToast).toHaveBeenCalledWith({ title: '移除失败，请稍后再试', icon: 'none' });
+
+    callFunction.mockResolvedValueOnce(null);
+    await pageConfig.removeItem.call(failed, 'p1', 'liked');
+    expect(wx.showToast).toHaveBeenLastCalledWith({ title: '移除失败，请稍后再试', icon: 'none' });
+  });
+
+  test('onTapRemove 成功后不重新加载并保留其它条目；缺少 removeTip 时使用兜底文案', async () => {
+    callFunction.mockClear();
+    wx.showModal.mockClear();
+    wx.showModal.mockImplementationOnce((opts) => opts.success({ confirm: true }));
+    callFunction.mockResolvedValueOnce({ removed: true });
+    const ctx = makeCtx();
+    ctx.data.type = 'passed';
+    ctx.data.removeTip = '';
+    ctx.data.list = [{ profileId: 'p1' }];
+    pageConfig.onTapRemove.call(ctx, { currentTarget: { dataset: { id: 'p1' } } });
+    await flush();
+    expect(wx.showModal).toHaveBeenCalledWith(expect.objectContaining({ content: '确定移除这位嘉宾？' }));
+    expect(ctx.data.list).toEqual([]);
+    expect(callFunction).toHaveBeenCalledTimes(1);
   });
 });

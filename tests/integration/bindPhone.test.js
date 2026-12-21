@@ -31,6 +31,18 @@ describe('cloudfunctions/bindPhone', () => {
     expect((await bindPhoneByOpenid('openid-a', 'bad', db, emptyOpenapi)).error).toBe('phone code invalid');
   });
 
+  test('返回号码格式非法时拒绝写入 users.phone', async () => {
+    const db = createMockDb();
+    await loginWithOpenid('openid-a', db);
+    const badFormatOpenapi = {
+      phonenumber: { getPhoneNumber: async () => ({ phoneInfo: { phoneNumber: '12345' } }) },
+    };
+    const res = await bindPhoneByOpenid('openid-a', 'code', db, badFormatOpenapi);
+    expect(res.error).toBe('phone code invalid');
+    const users = await db.collection('users').where({ openid: 'openid-a' }).get();
+    expect(users.data[0].phone || '').toBe('');
+  });
+
   test('openapi 调用异常时记录错误日志（暴露 config.json 权限缺失等真实原因）', async () => {
     const db = createMockDb();
     await loginWithOpenid('openid-a', db);

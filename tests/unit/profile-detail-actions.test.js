@@ -95,6 +95,24 @@ describe('pages/profile-detail 心动/无感', () => {
     expect(wx.showToast).toHaveBeenCalledWith({ title: '已心动，互相心动即匹配', icon: 'none' });
   });
 
+  test('本地心动覆盖同步到遇见列表：详情心动后 onShow 标为已心动，无感后清除', async () => {
+    const recCtx = makeCtx(recommendConfig, {
+      list: [{ _id: 'p1', liked: false }, { _id: 'p2', liked: false }],
+    });
+    const ctx = makeCtx(detailConfig, { profileId: 'p1', profile: { _id: 'p1' }, interacting: '' });
+    callFunction.mockResolvedValueOnce({ matched: false });
+    await detailConfig.onLike.call(ctx);
+    recommendConfig.onShow.call(recCtx);
+    expect(recCtx.data.list.find((p) => p._id === 'p1').liked).toBe(true);
+
+    jest.useFakeTimers();
+    callFunction.mockResolvedValueOnce({ matched: false });
+    await detailConfig.onPass.call(ctx);
+    jest.advanceTimersByTime(600);
+    recommendConfig.onShow.call(recCtx);
+    expect(recCtx.data.list.map((p) => p._id)).toEqual(['p2']);
+  });
+
   test('互配成功弹窗确认 → 一次申请统一隐私授权 field=all，三项状态同步 pending', async () => {
     const ctx = makeCtx(detailConfig, {
       profileId: 'p2', profile: { _id: 'p2', dna: { type: 'ESTJ' } }, interacting: '', requesting: '',

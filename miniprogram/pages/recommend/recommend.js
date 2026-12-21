@@ -2,6 +2,7 @@
 // 数据来自 listProfiles 云函数；卡片 VO 已脱敏（无隐私/身份字段）。
 const { callFunction } = require('../../utils/request.js');
 const { isPassed } = require('../../utils/passed-cache.js');
+const { resolveLiked } = require('../../utils/liked-cache.js');
 
 const PAGE_SIZE = 10;
 
@@ -19,13 +20,28 @@ Page({
     this.loadList(1);
   },
 
-  // 从详情页无感返回：立即剔除本地已无感嘉宾（后端 listProfiles 下次也会排除）
+  // 从详情页无感/心动或互动列表移除返回：立即剔除本地已无感嘉宾并同步「已心动」覆盖
+  // （后端 listProfiles 下次也会排除无感目标并返回 liked）
   onShow() {
     const list = this.data.list;
     if (!list.length) return;
-    const remain = list.filter((p) => !isPassed(p._id));
-    if (remain.length !== list.length) {
-      this.setData({ list: remain });
+    let changed = false;
+    const next = [];
+    for (const p of list) {
+      if (isPassed(p._id)) {
+        changed = true;
+        continue;
+      }
+      const liked = !!resolveLiked(p._id, p.liked);
+      if (liked !== !!p.liked) {
+        changed = true;
+        next.push(Object.assign({}, p, { liked }));
+      } else {
+        next.push(p);
+      }
+    }
+    if (changed) {
+      this.setData({ list: next });
     }
   },
 

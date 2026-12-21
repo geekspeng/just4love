@@ -9,11 +9,16 @@ jest.mock('../../miniprogram/utils/passed-cache.js', () => ({
   markPassed: jest.fn(),
   clearPassed: jest.fn(),
 }));
+jest.mock('../../miniprogram/utils/liked-cache.js', () => ({
+  markLiked: jest.fn(),
+  clearLiked: jest.fn(),
+}));
 
 const { callFunction } = require('../../miniprogram/utils/request.js');
 const { ensureLogin, clearLogin } = require('../../miniprogram/utils/auth.js');
 const { generateShareCover } = require('../../miniprogram/utils/share-cover.js');
 const { markPassed, clearPassed } = require('../../miniprogram/utils/passed-cache.js');
+const { markLiked, clearLiked } = require('../../miniprogram/utils/liked-cache.js');
 const { capturePages, bindConfig } = require('../helpers/page.js');
 
 let page;
@@ -28,6 +33,8 @@ beforeEach(() => {
   generateShareCover.mockReset();
   markPassed.mockReset();
   clearPassed.mockReset();
+  markLiked.mockReset();
+  clearLiked.mockReset();
   global.wx = {
     showToast: jest.fn(),
     showModal: jest.fn(),
@@ -367,6 +374,7 @@ describe('profile-detail 登录重试与操作', () => {
     callFunction.mockResolvedValueOnce({ matched: false });
     await page.onLike.call(ctx);
     expect(clearPassed).toHaveBeenCalledWith('p1');
+    expect(markLiked).toHaveBeenCalledWith('p1');
     expect(wx.showToast).toHaveBeenLastCalledWith({ title: '已心动，互相心动即匹配', icon: 'none' });
 
     ctx.onRequestConsent = jest.fn();
@@ -395,6 +403,7 @@ describe('profile-detail 登录重试与操作', () => {
     expect(ctx.data.interacting).toBe('');
     expect(wx.showToast).toHaveBeenLastCalledWith({ title: '操作失败，请稍后再试', icon: 'none' });
     expect(markPassed).not.toHaveBeenCalled();
+    expect(clearLiked).not.toHaveBeenCalled();
     jest.advanceTimersByTime(600);
     expect(wx.navigateBack).not.toHaveBeenCalled();
   });
@@ -407,6 +416,7 @@ describe('profile-detail 登录重试与操作', () => {
     expect(callFunction).toHaveBeenCalledWith('interact', { targetProfileId: 'p1', type: 'pass' });
     expect(ctx.data.interacting).toBe('');
     expect(markPassed).toHaveBeenCalledWith('p1');
+    expect(clearLiked).toHaveBeenCalledWith('p1');
     expect(wx.showToast).toHaveBeenLastCalledWith({ title: '已无感', icon: 'none' });
     expect(wx.navigateBack).not.toHaveBeenCalled();
     jest.advanceTimersByTime(599);

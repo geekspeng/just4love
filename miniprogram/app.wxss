@@ -19,6 +19,8 @@ page {
   --td-brand-color: var(--color-primary);
   --td-brand-color-active: var(--color-primary-dark);
   --td-brand-color-light: var(--color-primary-light);
+  /* 禁用/loading 态：不映射时 TDesign 主按钮会回退默认蓝 #b5c7ff，与暖陶红主题冲突 */
+  --td-brand-color-disabled: #D6AFA9;
   --td-success-color: #2D9C68;
   --td-radius-default: var(--radius-small);
   --td-radius-large: var(--radius-card);

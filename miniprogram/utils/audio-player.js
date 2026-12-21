@@ -67,17 +67,21 @@ function configureAudio(audio) {
   return audio;
 }
 
+// 停止当前任何页面正在播放的语音（如开始录音前，避免音频通道冲突）
+function stopActivePlayback() {
+  const prev = active;
+  if (!prev) return;
+  active = null;
+  try {
+    prev.stop();
+  } catch (e) {
+    // 忽略旧实例已卸载等异常
+  }
+}
+
 // 声明当前正在播放者；若上一播放者不同，先调用其 stop 回调（暂停并复位 UI）
 function claimPlayback(owner, stop) {
-  if (active && active.owner !== owner) {
-    const prev = active;
-    active = null;
-    try {
-      prev.stop();
-    } catch (e) {
-      // 忽略旧实例已卸载等异常
-    }
-  }
+  if (active && active.owner !== owner) stopActivePlayback();
   active = { owner, stop };
 }
 
@@ -90,4 +94,5 @@ module.exports = {
   configureAudio,
   claimPlayback,
   releasePlayback,
+  stopActivePlayback,
 };

@@ -5,6 +5,7 @@ const { callFunction } = require('../../utils/request.js');
 const { ensureLogin, clearLogin } = require('../../utils/auth.js');
 const { generateShareCover } = require('../../utils/share-cover.js');
 const { markPassed, clearPassed } = require('../../utils/passed-cache.js');
+const { markLiked, clearLiked } = require('../../utils/liked-cache.js');
 
 // DNA 维度标签（key 同时为 axes[key] 的两个字段名）
 const DNA_AXIS_LABELS = {
@@ -182,6 +183,7 @@ Page({
       return;
     }
     clearPassed(this.data.profileId); // 改回心动后不应再被本地无感缓存过滤
+    markLiked(this.data.profileId); // 返回遇见列表时立即显示「已心动」标识
     if (res.matched) {
       const that = this;
       wx.showModal({
@@ -208,6 +210,7 @@ Page({
       return;
     }
     markPassed(this.data.profileId); // 返回遇见列表时立即剔除
+    clearLiked(this.data.profileId); // 无感后不再显示「已心动」标识
     wx.showToast({ title: '已无感', icon: 'none' });
     setTimeout(() => wx.navigateBack({ fail: () => {} }), 600);
   },

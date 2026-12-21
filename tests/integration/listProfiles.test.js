@@ -112,7 +112,7 @@ describe('cloudfunctions/listProfiles', () => {
     expect(res.list.map((p) => p._id)).toEqual(['pB']);
     const vo = res.list[0];
     expect(Object.keys(vo).sort()).toEqual([
-      '_id', 'about', 'album', 'basic', 'dna', 'matchScore', 'stories', 'tags', 'verified',
+      '_id', 'about', 'album', 'basic', 'dna', 'liked', 'matchScore', 'stories', 'tags', 'verified',
     ]);
     expect(vo.dna).toBeNull();
     expect(vo.matchScore).toBe(100); // 查看者 pSelf 与 pB 默认标签均为 旅行 → 标签分 100
@@ -167,6 +167,25 @@ describe('cloudfunctions/listProfiles', () => {
     });
     const res = await listProfilesByOpenid('o-viewer', {}, 1, 10, db);
     expect(res.list.map((x) => x._id)).toEqual(['pA']);
+    expect(res.list[0].liked).toBe(true);
+  });
+
+  test('liked 标记只认当前用户 outgoing like：对方 like 或自己 pass 不标记', async () => {
+    const db = createMockDb({
+      profiles: {
+        pLiked: profile('pLiked', 'o-liked', '2026-08-01T00:00:00Z'),
+        pPlain: profile('pPlain', 'o-plain', '2026-08-02T00:00:00Z'),
+      },
+      interactions: {
+        i1: { _id: 'i1', fromOpenid: 'o-viewer', targetId: 'pLiked', targetOpenid: 'o-liked', type: 'like' },
+        i2: { _id: 'i2', fromOpenid: 'o-plain', targetId: 'pX', targetOpenid: 'o-viewer', type: 'like' },
+      },
+    });
+    const res = await listProfilesByOpenid('o-viewer', {}, 1, 10, db);
+    const byId = {};
+    res.list.forEach((x) => { byId[x._id] = x; });
+    expect(byId.pLiked.liked).toBe(true);
+    expect(byId.pPlain.liked).toBe(false);
   });
 
   test('下架嘉宾不出现在列表（listed:false 排除；缺省视为上架）', async () => {
@@ -655,7 +674,7 @@ describe('listProfiles 额外边界', () => {
     const res = await listProfilesByOpenid('o-stranger', {}, 1, 10, db);
     expect(res.list).toEqual([{
       _id: 'pBare', basic: {}, about: {}, album: [], stories: [], tags: {},
-      verified: false, dna: null, matchScore: null,
+      verified: false, dna: null, matchScore: null, liked: false,
     }]);
     const emptyOpenid = await listProfilesByOpenid('', {}, 1, 10, db);
     expect(emptyOpenid.list.map((x) => x._id)).toEqual(['pBare']);

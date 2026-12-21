@@ -4,7 +4,8 @@
   "description": "心动/无感：态度 upsert + 互配检测 + 通知",
   "main": "index.js",
   "dependencies": {
-    "wx-server-sdk": "~2.6.3"
+    "wx-server-sdk": "~2.6.3",
+    "sax": "1.4.4"
   },
   "private": true
 }

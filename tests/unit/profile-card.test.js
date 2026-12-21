@@ -134,38 +134,13 @@ describe('components/profile-card 相册与故事', () => {
     comp.detach();
   });
 
-  test('头部随机播放语音故事：从有音频的故事中随机播放并切换为播放中律动图标', async () => {
-    const audio = {
-      src: '', play: jest.fn(), stop: jest.fn(), destroy: jest.fn(),
-      onEnded: jest.fn(), onError: jest.fn(),
-    };
-    wx.createInnerAudioContext.mockReturnValue(audio);
-    const randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0.9);
+  test('完整资料卡头部不渲染随机播放按钮，语音由下方故事列表单独播放', () => {
     const comp = render({ profile: withMedia });
     const head = comp.querySelector('.pc__head');
-    expect(head.dom.textContent).toContain('随机播放语音故事');
-    expect(comp.dom.innerHTML).not.toContain('▶');
-    const voice = comp.querySelector('.pc__voice');
-    expect(voice).toBeTruthy();
-    expect(voice.dom.innerHTML).toContain('pc__voice-icon');
-    expect(voice.dom.innerHTML).toContain('pc__voice-play');
-    await comp.instance.onPlayRandomStory();
-    expect(randomSpy).toHaveBeenCalled();
-    expect(wx.cloud.downloadFile).toHaveBeenCalledWith(expect.objectContaining({ fileID: 'cloud://s2.mp3' }));
-    expect(audio.src).toBe('/tmp/s2.mp3');
-    expect(audio.play).toHaveBeenCalledTimes(1);
-    expect(audio.obeyMuteSwitch).toBe(false);
-    expect(comp.data.playingIndex).toBe(1);
-    const playing = comp.querySelector('.pc__voice--playing');
-    expect(playing).toBeTruthy();
-    expect(playing.dom.innerHTML).toContain('pc__voice-bars');
-    expect(playing.dom.textContent).toContain('播放中');
-
-    comp.instance.onPlayRandomStory();
-    expect(audio.stop).toHaveBeenCalled();
-    expect(comp.data.playingIndex).toBe(-1);
-    expect(comp.querySelector('.pc__voice--playing')).toBeFalsy();
-    randomSpy.mockRestore();
+    expect(head.dom.textContent).not.toContain('随机播放语音故事');
+    expect(comp.querySelector('.pc__voice')).toBeFalsy();
+    expect(comp.querySelector('.pc__stories')).toBeTruthy();
+    expect(comp.querySelectorAll('.pc__story-voice').length).toBe(2);
     comp.detach();
   });
 
@@ -232,32 +207,31 @@ describe('components/profile-card 相册与故事', () => {
     expect(audio.destroy).toHaveBeenCalled();
   });
 
-  test('头部随机播放与故事列表互斥：列表点播后头部高亮，头部点击停止', async () => {
+  test('完整资料卡故事列表播放状态与紧凑列表互斥：切换播放时旧状态复位', async () => {
     const audio = {
       src: '', play: jest.fn(), stop: jest.fn(), destroy: jest.fn(),
       onEnded: jest.fn(), onError: jest.fn(),
     };
     wx.createInnerAudioContext.mockReturnValue(audio);
     const randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0);
-    const comp = render({ profile: withMedia });
-    await comp.instance.onPlayStory({ currentTarget: { dataset: { index: 1 } } });
-    expect(comp.data.playingIndex).toBe(1);
-    expect(comp.querySelector('.pc__voice--playing')).toBeTruthy();
+    const full = render({ profile: withMedia });
+    const compact = render({ profile: withMedia, compact: true });
 
-    comp.instance.onPlayRandomStory();
+    await full.instance.onPlayStory({ currentTarget: { dataset: { index: 1 } } });
+    expect(full.data.playingIndex).toBe(1);
+    expect(full.querySelector('.pc__story-voice--playing')).toBeTruthy();
+    expect(full.querySelector('.pc__voice')).toBeFalsy();
+
+    await compact.instance.onPlayRandomStory();
     expect(audio.stop).toHaveBeenCalled();
-    expect(comp.data.playingIndex).toBe(-1);
-    expect(comp.querySelector('.pc__voice--playing')).toBeFalsy();
-
-    await comp.instance.onPlayRandomStory();
-    expect(comp.data.playingIndex).toBe(0);
-    expect(audio.src).toBe('/tmp/s1.mp3');
-    await comp.instance.onPlayStory({ currentTarget: { dataset: { index: 1 } } });
-    expect(audio.stop).toHaveBeenCalledTimes(2);
-    expect(comp.data.playingIndex).toBe(1);
-    expect(comp.querySelector('.pc__voice--playing')).toBeTruthy();
+    expect(full.data.playingIndex).toBe(-1);
+    expect(full.querySelector('.pc__story-voice--playing')).toBeFalsy();
+    expect(compact.data.playingIndex).toBe(0);
+    expect(compact.querySelector('.pcc__voice--playing')).toBeTruthy();
     randomSpy.mockRestore();
-    comp.detach();
+
+    full.detach();
+    compact.detach();
   });
 
   test('云下载失败时回退临时链接再播放', async () => {
@@ -365,6 +339,19 @@ describe('components/profile-card 紧凑列表模式', () => {
       return Promise.resolve(res);
     });
     wx.cloud.getTempFileURL = jest.fn();
+  });
+
+  test('compact=true 且 liked=true 渲染「已心动」特别标识；liked=false 不渲染', () => {
+    const liked = render({ profile: COMPACT, verified: true, compact: true, liked: true });
+    const titleRow = liked.querySelector('.pcc__title-row');
+    expect(titleRow.dom.textContent).toContain('已心动');
+    expect(liked.querySelector('.pcc__badge--liked')).toBeTruthy();
+    liked.detach();
+
+    const plain = render({ profile: COMPACT, verified: true, compact: true, liked: false });
+    expect(plain.dom.innerHTML).not.toContain('已心动');
+    expect(plain.querySelector('.pcc__badge--liked')).toBeFalsy();
+    plain.detach();
   });
 
   test('紧凑列表语音按钮：位于卡片右上角，随机播放语音故事且状态切换', async () => {

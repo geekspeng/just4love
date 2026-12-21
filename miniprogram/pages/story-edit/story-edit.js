@@ -8,6 +8,7 @@ const {
   configureAudio,
   claimPlayback,
   releasePlayback,
+  stopActivePlayback,
 } = require('../../utils/audio-player.js');
 
 // 话题选项：值为文案（选中即入库）
@@ -27,13 +28,14 @@ Page({
   },
 
   async onLoad() {
+    this._unloaded = false;
+    this.initRecorder();
     const user = await ensureLogin();
     this.setData({ userId: (user && user.userId) || '' });
     const res = await callFunction('getMyProfile');
     if (res && res.profile) {
       this.setData({ stories: res.profile.stories || [] });
     }
-    this.initRecorder();
     const audio = wx.createInnerAudioContext();
     configureAudio(audio);
     audio.onEnded(() => {
@@ -52,12 +54,14 @@ Page({
   },
 
   onUnload() {
+    this._unloaded = true; // 页面已卸载，后续录音回调不再上传/持久化/提示
+    this._recordingTarget = null;
     this.invalidatePlayToken();
     releasePlayback(this);
     if (this._recorder && this.data.recordingIndex >= 0) {
-      this._unloaded = true; // 页面已卸载，onStop 不再上传/持久化
       this._recorder.stop();
     }
+    this.detachRecorder();
     if (this._audio) {
       this._audio.destroy();
       this._audio = null;
@@ -65,17 +69,51 @@ Page({
   },
 
   initRecorder() {
-    this._recorder = wx.getRecorderManager();
-    this._recorder.onStart(() => {
+    const recorder = wx.getRecorderManager();
+    this._recorder = recorder;
+    // 录音器是全局单例：保存监听引用，卸载时解绑，避免旧页面回调串扰新页面
+    this._onRecorderStart = () => {
       // 状态由 data.recordingIndex 驱动（点击时已设置）
-    });
-    this._recorder.onStop((res) => {
+    };
+    this._onRecorderStop = (res) => {
       const tempFilePath = res && res.tempFilePath;
       return this.handleRecorded(this._recordingTarget, tempFilePath);
-    });
-    this._recorder.onError(() => {
-      this.setData({ recordingIndex: -1 });
-      wx.showToast({ title: '录音失败', icon: 'none' });
+    };
+    this._onRecorderError = (err) => this.handleRecordError(err);
+    recorder.onStart(this._onRecorderStart);
+    recorder.onStop(this._onRecorderStop);
+    recorder.onError(this._onRecorderError);
+  },
+
+  detachRecorder() {
+    const recorder = this._recorder;
+    if (!recorder) return;
+    if (typeof recorder.offStart === 'function') recorder.offStart(this._onRecorderStart);
+    if (typeof recorder.offStop === 'function') recorder.offStop(this._onRecorderStop);
+    if (typeof recorder.offError === 'function') recorder.offError(this._onRecorderError);
+  },
+
+  handleRecordError(err) {
+    if (this._unloaded) return;
+    this.setData({ recordingIndex: -1 });
+    this._recordingTarget = null;
+    const msg = (err && err.errMsg) || '';
+    if (msg) console.warn('[story-edit] 录音失败:', msg);
+    if (/auth|deny|denied|permission|privacy/i.test(msg)) {
+      this.showRecordAuthModal();
+      return;
+    }
+    wx.showToast({ title: '录音失败', icon: 'none' });
+  },
+
+  showRecordAuthModal() {
+    wx.showModal({
+      title: '需要麦克风权限',
+      content: '请在设置中允许使用麦克风后重试',
+      confirmText: '去设置',
+      success: (res) => {
+        if (res && res.confirm) wx.openSetting({});
+      },
     });
   },
 
@@ -116,13 +154,20 @@ Page({
   onTapRecord(e) {
     const idx = Number(e.currentTarget.dataset.index);
     if (this.data.recordingIndex >= 0) return; // 已在录音
-    if (!this.data.stories[idx].topic) {
+    if (!this.data.stories[idx] || !this.data.stories[idx].topic) {
       wx.showToast({ title: '请先选择话题', icon: 'none' });
       return;
     }
+    // 录音前先停止试听及其他页面语音，避免音频通道被占用导致录音失败
+    this.stopPlayback();
+    stopActivePlayback();
     this._recordingTarget = idx;
     this.setData({ recordingIndex: idx });
-    this._recorder.start({ duration: 60000, format: 'mp3' });
+    try {
+      this._recorder.start({ duration: 60000, format: 'mp3' });
+    } catch (err) {
+      this.handleRecordError(err);
+    }
   },
 
   onTapStop() {
@@ -133,6 +178,7 @@ Page({
   async handleRecorded(idx, tempFilePath) {
     if (this._unloaded) return;
     this.setData({ recordingIndex: -1 });
+    this._recordingTarget = null;
     if (idx == null || !tempFilePath) return;
     wx.showLoading({ title: '上传中' });
     const fileID = await uploadAudio('stories/' + (this.data.userId || 'unknown'), tempFilePath);

@@ -1,9 +1,11 @@
 // tests/unit/recommend.test.js —— 【遇见】页列表加载、筛选重查、分页与已无感剔除
 jest.mock('../../miniprogram/utils/request.js', () => ({ callFunction: jest.fn() }));
 jest.mock('../../miniprogram/utils/passed-cache.js', () => ({ isPassed: jest.fn() }));
+jest.mock('../../miniprogram/utils/liked-cache.js', () => ({ resolveLiked: jest.fn() }));
 
 const { callFunction } = require('../../miniprogram/utils/request.js');
 const { isPassed } = require('../../miniprogram/utils/passed-cache.js');
+const { resolveLiked } = require('../../miniprogram/utils/liked-cache.js');
 const { capturePages, bindConfig } = require('../helpers/page.js');
 
 let page;
@@ -12,6 +14,7 @@ beforeAll(() => {
 });
 beforeEach(() => {
   global.wx = { navigateTo: jest.fn(), stopPullDownRefresh: jest.fn() };
+  resolveLiked.mockImplementation((id, serverLiked) => !!serverLiked);
 });
 afterEach(() => jest.clearAllMocks());
 
@@ -34,6 +37,7 @@ describe('pages/recommend', () => {
     const empty = bindConfig(page);
     page.onShow.call(empty);
     expect(isPassed).not.toHaveBeenCalled();
+    expect(resolveLiked).not.toHaveBeenCalled();
 
     isPassed.mockImplementation((id) => id === 'p2');
     const ctx = bindConfig(page, { list: [{ _id: 'p1' }, { _id: 'p2' }] });
@@ -47,6 +51,29 @@ describe('pages/recommend', () => {
     page.onShow.call(unchanged);
     expect(unchanged.setData).not.toHaveBeenCalled();
     expect(unchanged.data.list).toEqual([{ _id: 'p3' }]);
+  });
+
+  test('onShow 同步本地心动覆盖：标记为已心动、清除已心动，未覆盖保留服务端值', () => {
+    isPassed.mockReturnValue(false);
+    resolveLiked.mockImplementation((id, serverLiked) => {
+      if (id === 'p1') return true;
+      if (id === 'p2') return false;
+      return !!serverLiked;
+    });
+    const ctx = bindConfig(page, {
+      list: [
+        { _id: 'p1', liked: false },
+        { _id: 'p2', liked: true },
+        { _id: 'p3', liked: false },
+      ],
+    });
+    page.onShow.call(ctx);
+    expect(resolveLiked).toHaveBeenCalledWith('p1', false);
+    expect(ctx.data.list).toEqual([
+      { _id: 'p1', liked: true },
+      { _id: 'p2', liked: false },
+      { _id: 'p3', liked: false },
+    ]);
   });
 
   test('onReachBottom 受 hasMore 与 loading 门控，否则加载下一页', () => {

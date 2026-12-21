@@ -301,6 +301,21 @@ describe('pages/profile-edit', () => {
     bindPhoneWithCode.mockResolvedValueOnce(null);
     await page.onGetPhone.call(ctx, { detail: { code: 'c2' } });
     expect(wx.showToast).toHaveBeenLastCalledWith({ title: '获取手机号失败', icon: 'none' });
+
+    bindPhoneWithCode.mockResolvedValueOnce({ phone: '12345' });
+    await page.onGetPhone.call(ctx, { detail: { code: 'c3' } });
+    expect(ctx.data.draft.privacy.contact.phone).toBe('13900000000');
+    expect(wx.showToast).toHaveBeenLastCalledWith({ title: '获取手机号失败', icon: 'none' });
+  });
+
+  test('onSave 手机号格式非法时拦截保存并提示', async () => {
+    const draft = validDraft({ privacy: { asset: { house: '', car: '', income: '' }, contact: { phone: '12345', wechat: '' } } });
+    const ctx = bindConfig(page, { draft, saving: false });
+    await page.onSave.call(ctx);
+    expect(callFunction).not.toHaveBeenCalled();
+    expect(ctx.data.saving).toBe(false);
+    expect(wx.showToast).toHaveBeenLastCalledWith({ title: '请输入正确的手机号', icon: 'none' });
+    expect(page.onGetPhone).toBeDefined();
   });
 
   test('onSave 守卫与草稿校验', async () => {

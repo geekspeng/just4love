@@ -1,5 +1,6 @@
 // interact 云函数 —— 心动/无感：interactions 当前态度 upsert + 互配检测 + 通知
-// 入参 { targetProfileId, type: 'like' | 'pass' }；返回 { matched } 或 { error }。
+// 入参 { targetProfileId, type: 'like' | 'pass' | 'remove' }；返回 { matched } / { removed } 或 { error }。
+// remove：删除当前用户对该目标的 outgoing 记录（互动列表移除心动/无感），幂等且不发通知。
 // 通知规则：态度变为 like 时——对方也 like → 双方各一条 match；否则对方一条 like。
 // 重复同态度 like / 一切 pass 均不发通知。
 // 注意：模块顶层不得 require('wx-server-sdk')（集成测试直接 require 本文件）。
@@ -23,7 +24,7 @@ async function profileSnapshot(db, openid, fallbackGuestNo) {
 }
 
 async function interactByOpenid(openid, targetProfileId, type, db) {
-  if (type !== 'like' && type !== 'pass') return { error: 'invalid type' };
+  if (type !== 'like' && type !== 'pass' && type !== 'remove') return { error: 'invalid type' };
   const meArr = await db.collection('users').where({ openid }).get();
   if (meArr.data.length === 0) return { error: 'login required' };
   const me = meArr.data[0];
@@ -40,6 +41,12 @@ async function interactByOpenid(openid, targetProfileId, type, db) {
   const now = new Date().toISOString();
   const inter = db.collection('interactions');
   const existingArr = await inter.where({ fromOpenid: openid, targetOpenid: target.openid }).get();
+  if (type === 'remove') {
+    for (const row of existingArr.data) {
+      await inter.doc(row._id).remove();
+    }
+    return { removed: true };
+  }
   const existing = existingArr.data[0];
   const wasLike = !!existing && existing.type === 'like';
   if (existing) {

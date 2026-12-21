@@ -7,6 +7,7 @@
       wx:key="_id"
       profile="{{item}}"
       verified="{{item.verified}}"
+      liked="{{item.liked}}"
       compact="{{true}}"
       bind:tap="onCardTap"
     />

@@ -67,6 +67,12 @@
   font-size: 24rpx;
   margin-left: 12rpx;
 }
+.edit__nickname-hint {
+  display: block;
+  margin-left: 0;
+  padding: 0 0 12rpx;
+  line-height: 1.5;
+}
 .edit__lock {
   font-size: 24rpx;
   padding-top: 12rpx;

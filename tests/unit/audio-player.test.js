@@ -4,6 +4,7 @@ const {
   configureAudio,
   claimPlayback,
   releasePlayback,
+  stopActivePlayback,
 } = require('../../miniprogram/utils/audio-player.js');
 
 const originalWx = global.wx;
@@ -169,5 +170,29 @@ describe('utils/audio-player claimPlayback/releasePlayback', () => {
 
   test('无活跃播放时 release 安全', () => {
     expect(() => releasePlayback('nobody')).not.toThrow();
+  });
+});
+
+describe('utils/audio-player stopActivePlayback', () => {
+  test('停止并清空当前活跃播放，重复调用安全', () => {
+    const stopA = jest.fn();
+    claimPlayback('A', stopA);
+    stopActivePlayback();
+    expect(stopA).toHaveBeenCalledTimes(1);
+    expect(() => stopActivePlayback()).not.toThrow();
+    expect(stopA).toHaveBeenCalledTimes(1);
+
+    claimPlayback('C', stopA);
+    expect(stopA).toHaveBeenCalledTimes(1);
+    releasePlayback('C');
+  });
+
+  test('活跃播放 stop 抛错被忽略且状态已清空', () => {
+    claimPlayback('D', () => { throw new Error('unmounted'); });
+    expect(() => stopActivePlayback()).not.toThrow();
+    const stopE = jest.fn();
+    claimPlayback('E', stopE);
+    stopActivePlayback();
+    expect(stopE).toHaveBeenCalledTimes(1);
   });
 });

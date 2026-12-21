@@ -18,7 +18,17 @@
           {{item.subtitle}}
         </view>
       </view>
-      <t-tag wx:if="{{item.showMatch}}" theme="primary" variant="light" size="small">已匹配</t-tag>
+      <view class="ilist__right">
+        <t-tag wx:if="{{item.showMatch}}" theme="primary" variant="light" size="small">已匹配</t-tag>
+        <view
+          wx:if="{{removable}}"
+          class="ilist__remove {{removingId === item.profileId ? 'ilist__remove--busy' : ''}}"
+          catchtap="onTapRemove"
+          data-id="{{item.profileId}}"
+          aria-role="button"
+          aria-label="移除这位嘉宾"
+        >{{removingId === item.profileId ? '移除中' : '移除'}}</view>
+      </view>
     </view>
   </view>
   <t-empty wx:if="{{!loading && !list.length}}" class="message__empty"

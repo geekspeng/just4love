@@ -19,6 +19,7 @@
              value="{{draft.basic.nickname}}" disabled="{{draft.basicInit}}"
              bindinput="onInput" data-path="basic.nickname" placeholder="请输入昵称" />
     </view>
+    <view wx:if="{{!draft.basicInit}}" class="edit__hint edit__nickname-hint text-secondary">点击昵称输入框可从微信选择昵称</view>
 
     <t-cell title="性别" note="{{draft.basic.gender || '请选择'}}" arrow hover
             class="{{draft.basicInit ? 'edit__cell--locked' : ''}}"

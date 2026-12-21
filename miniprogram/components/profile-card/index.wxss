@@ -124,65 +124,6 @@
   color: #ffffff;
   box-shadow: 0 8rpx 20rpx rgba(176, 82, 72, 0.24);
 }
-.pc__voice {
-  margin-top: 14rpx;
-  display: inline-flex;
-  align-items: center;
-  padding: 8rpx 22rpx 8rpx 8rpx;
-  border-radius: 999rpx;
-  background: var(--color-primary-light, #FBF0ED);
-  border: 1rpx solid rgba(176, 82, 72, 0.14);
-  box-shadow: 0 4rpx 12rpx rgba(176, 82, 72, 0.08);
-  box-sizing: border-box;
-}
-.pc__voice--playing {
-  border-color: rgba(176, 82, 72, 0.32);
-  box-shadow: 0 6rpx 18rpx rgba(176, 82, 72, 0.16);
-}
-.pc__voice-icon {
-  width: 44rpx;
-  height: 44rpx;
-  border-radius: 50%;
-  background: var(--color-primary, #B05248);
-  box-shadow: 0 4rpx 12rpx rgba(176, 82, 72, 0.22);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-.pc__voice-play {
-  width: 0;
-  height: 0;
-  margin-left: 4rpx;
-  border-top: 9rpx solid transparent;
-  border-bottom: 9rpx solid transparent;
-  border-left: 14rpx solid #ffffff;
-}
-.pc__voice-bars {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4rpx;
-  height: 22rpx;
-}
-.pc__voice-bar {
-  width: 4rpx;
-  height: 12rpx;
-  border-radius: 999rpx;
-  background: #ffffff;
-  animation: pccVoiceBar 0.8s ease-in-out infinite;
-}
-.pc__voice-bar--2 {
-  animation-delay: 0.15s;
-}
-.pc__voice-bar--3 {
-  animation-delay: 0.3s;
-}
-.pc__voice-copy {
-  margin-left: 12rpx;
-  font-size: 24rpx;
-  color: var(--color-primary);
-}
 .pc__album {
   display: flex;
   flex-wrap: wrap;
@@ -371,6 +312,11 @@
 .pcc__badge--verify {
   color: #2d9c68;
   background: #eaf8f1;
+}
+.pcc__badge--liked {
+  color: var(--color-primary, #B05248);
+  background: var(--color-primary-light, #FBF0ED);
+  border: 1rpx solid rgba(176, 82, 72, 0.24);
 }
 .pcc__badge--match {
   color: #ffffff;

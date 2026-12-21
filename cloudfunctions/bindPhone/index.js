@@ -25,7 +25,7 @@ async function bindPhoneByOpenid(openid, code, db, openapi) {
     console.error('[bindPhone] openapi getPhoneNumber failed:', e);
     phone = '';
   }
-  if (!phone) return { error: 'phone code invalid' };
+  if (!phone || !/^1[3-9]\d{9}$/.test(phone)) return { error: 'phone code invalid' };
   await users.doc(found.data[0]._id).update({ data: { phone } });
   return { phone };
 }

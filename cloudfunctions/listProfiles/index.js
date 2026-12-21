@@ -1,6 +1,7 @@
 // listProfiles 云函数 —— 「遇见」列表：异性显示 + 筛选 + 匹配度加权排序 + 分页 + 脱敏 CardVO
 // 入参 { filter, page, pageSize }；filter 含既有标量维度 + storyTopic/storyType。
 // 流程：DB where/orderBy 按 1000/批 skip 分批取全量候选 → 内存过滤（下架/无感/故事）→ 匹配度 → 排序 → 内存切页。
+// CardVO 附带 liked（当前用户是否已心动该嘉宾）供列表卡片展示特别标识。
 // 排序：有 matchScore 在前按 score 降序；无分在后；同分按 createdAt 降序（缺省回退 users.createdAt）→ _id 升序稳定。
 // 注意：模块顶层不得 require('wx-server-sdk')（集成测试直接 require 本文件）。
 
@@ -228,6 +229,11 @@ async function listProfilesByOpenid(openid, filter, page, pageSize, db) {
     .orderBy('_id', 'asc')
     .skip(offset).limit(limit));
   const passedIds = new Set(passedRows.map((d) => d.targetId));
+  const likedRows = await fetchAllByPage((offset, limit) => db.collection('interactions')
+    .where({ fromOpenid: openid, type: 'like' })
+    .orderBy('_id', 'asc')
+    .skip(offset).limit(limit));
+  const likedIds = new Set(likedRows.map((d) => d.targetId));
 
   let viewer = null;
   if (openid) {
@@ -289,6 +295,7 @@ async function listProfilesByOpenid(openid, filter, page, pageSize, db) {
   const list = pageRows.map((r) => {
     const vo = toCardVO(r, roleMap[r.openid]);
     vo.matchScore = matchMap[r._id] ? matchMap[r._id].score : null;
+    vo.liked = likedIds.has(r._id);
     return vo;
   });
   return { list, page: p, hasMore };

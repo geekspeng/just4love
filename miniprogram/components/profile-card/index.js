@@ -91,6 +91,7 @@ Component({
     profile: { type: Object, value: {} },
     showActions: { type: Boolean, value: false },
     verified: { type: Boolean, value: false },
+    liked: { type: Boolean, value: false },
     compact: { type: Boolean, value: false },
     dnaAxes: { type: Array, value: [] },
   },

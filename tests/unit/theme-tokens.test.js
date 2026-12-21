@@ -39,6 +39,14 @@ test('主题令牌：主色与 tabBar 选中色/页面底色一致，且满足 A
   expect(contrast(primary, bg)).toBeGreaterThanOrEqual(4.5);
 });
 
+test('TDesign 禁用态品牌色映射到暖色主题，避免主按钮 loading/disabled 回退默认蓝色', () => {
+  const m = APP_WXSS.match(/--td-brand-color-disabled:\s*(#[0-9a-fA-F]{6})/);
+  expect(m).toBeTruthy();
+  expect(m[1].toUpperCase()).not.toBe('#B5C7FF');
+  expect(luminance(m[1])).toBeGreaterThan(luminance(token('color-primary')));
+  expect(APP_WXSS).not.toMatch(/--td-brand-color-disabled:\s*var\(--td-primary-color-3\)/);
+});
+
 test('自定义样式不再硬编码旧珊瑚粉主题色（TDesign vendor 除外）', () => {
   const oldPattern = /#ff5a5f|#ff7e87|#ff8d96|#ff8a65|#fff1f2|#fff0f1|#ffe9eb|#ffe4e6|#fff5f5|#fff7f8|#fff8f8|#fffafa|rgba\(\s*255\s*,\s*90\s*,\s*95/i;
   const files = [];

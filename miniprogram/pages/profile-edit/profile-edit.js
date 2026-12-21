@@ -4,7 +4,7 @@
 // 现居地/家乡走双列联动 t-picker（region-data，第一列 pick 时刷新第二列）。
 const { callFunction } = require('../../utils/request.js');
 const { ensureLogin, bindPhoneWithCode } = require('../../utils/auth.js');
-const { createEmptyProfile, validateProfileDraft } = require('../../utils/profile.js');
+const { createEmptyProfile, validateProfileDraft, isValidPhone } = require('../../utils/profile.js');
 const { getConstellation } = require('../../utils/constellation.js');
 const { uploadImage } = require('../../utils/upload.js');
 const {
@@ -230,8 +230,8 @@ Page({
     const { code } = e.detail || {};
     if (!code) return;
     const res = await bindPhoneWithCode(code);
-    if (res && res.phone) {
-      this.setData({ 'draft.privacy.contact.phone': res.phone });
+    if (res && res.phone && isValidPhone(res.phone)) {
+      this.setData({ 'draft.privacy.contact.phone': String(res.phone).trim() });
       wx.showToast({ title: '已获取手机号', icon: 'success' });
     } else {
       wx.showToast({ title: '获取手机号失败', icon: 'none' });

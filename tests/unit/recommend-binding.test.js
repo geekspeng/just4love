@@ -13,6 +13,10 @@ test('遇见页 profile-card 绑定 verified={{item.verified}}', () => {
   expect(WXML).toMatch(/<profile-card[\s\S]*?verified="\{\{item\.verified\}\}"/);
 });
 
+test('遇见页 profile-card 绑定 liked={{item.liked}}', () => {
+  expect(WXML).toMatch(/<profile-card[\s\S]*?liked="\{\{item\.liked\}\}"/);
+});
+
 test('遇见页 profile-card 使用紧凑卡片模式', () => {
   expect(WXML).toMatch(/<profile-card[\s\S]*?compact="\{\{true\}\}"/);
 });

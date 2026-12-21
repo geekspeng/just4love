@@ -75,4 +75,22 @@ describe('cloudfunctions/interact', () => {
     const notes = await db.collection('notifications').where({}).get();
     expect(notes.data).toHaveLength(0);
   });
+
+  test('remove：删除当前用户对该目标的 outgoing 记录，幂等、不清对方记录、不发通知', async () => {
+    const db = seed();
+    expect(await interactByOpenid('o-a', 'pB', 'remove', db)).toEqual({ removed: true });
+    await interactByOpenid('o-a', 'pB', 'like', db);
+    await interactByOpenid('o-b', 'pA', 'like', db);
+    const before = await db.collection('notifications').where({}).get();
+    expect(await interactByOpenid('o-a', 'pB', 'remove', db)).toEqual({ removed: true });
+    const mine = await db.collection('interactions').where({ fromOpenid: 'o-a' }).get();
+    expect(mine.data).toHaveLength(0);
+    const theirs = await db.collection('interactions').where({ fromOpenid: 'o-b' }).get();
+    expect(theirs.data).toHaveLength(1);
+    const after = await db.collection('notifications').where({}).get();
+    expect(after.data).toHaveLength(before.data.length);
+    // 再次移除（目标不存在记录）仍然幂等成功
+    expect(await interactByOpenid('o-a', 'pB', 'remove', db)).toEqual({ removed: true });
+    expect(await interactByOpenid('o-a', 'pB', 'remove', db)).toEqual({ removed: true });
+  });
 });

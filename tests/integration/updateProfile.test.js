@@ -134,6 +134,29 @@ describe('cloudfunctions/updateProfile', () => {
     expect(res.profile.privacy.contact.phone).toBe('13800000000');
   });
 
+  test('联系电话：非法格式拒绝保存，首尾空白 trim 后保存，允许清空', async () => {
+    const db = createMockDb();
+    await loginWithOpenid('openid-a', db);
+    const bad = await updateProfileByOpenid('openid-a', {
+      privacy: { contact: { phone: '12345' } },
+    }, db);
+    expect(bad.error).toBe('invalid phone');
+    const bad2 = await updateProfileByOpenid('openid-a', {
+      privacy: { contact: { phone: '12800000000' } },
+    }, db);
+    expect(bad2.error).toBe('invalid phone');
+
+    const trimmed = await updateProfileByOpenid('openid-a', {
+      privacy: { contact: { phone: ' 13900000000 ' } },
+    }, db);
+    expect(trimmed.profile.privacy.contact.phone).toBe('13900000000');
+
+    const cleared = await updateProfileByOpenid('openid-a', {
+      privacy: { contact: { phone: '  ' } },
+    }, db);
+    expect(cleared.profile.privacy.contact.phone).toBe('');
+  });
+
   test('首次建档写入 createdAt，再次更新保留原值（P2 列表排序依赖）', async () => {
     const db = createMockDb({ users: { u1: { _id: 'u1', openid: 'o1', role: 'normal', guestNo: 'J0001' } } });
     const first = await updateProfileByOpenid('o1', { basic: { nickname: '小鱼' } }, db);

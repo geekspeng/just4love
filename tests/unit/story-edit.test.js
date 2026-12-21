@@ -7,13 +7,14 @@ jest.mock('../../miniprogram/utils/audio-player.js', () => ({
   configureAudio: jest.fn(),
   claimPlayback: jest.fn(),
   releasePlayback: jest.fn(),
+  stopActivePlayback: jest.fn(),
 }));
 
 const { callFunction } = require('../../miniprogram/utils/request.js');
 const { ensureLogin } = require('../../miniprogram/utils/auth.js');
 const { uploadAudio } = require('../../miniprogram/utils/upload.js');
 const {
-  resolveAudioSrc, configureAudio, claimPlayback, releasePlayback,
+  resolveAudioSrc, configureAudio, claimPlayback, releasePlayback, stopActivePlayback,
 } = require('../../miniprogram/utils/audio-player.js');
 const { capturePages, bindConfig } = require('../helpers/page.js');
 
@@ -41,6 +42,9 @@ function makeRecorder() {
     onStart: jest.fn((cb) => { rec._start = cb; }),
     onStop: jest.fn((cb) => { rec._stop = cb; }),
     onError: jest.fn((cb) => { rec._error = cb; }),
+    offStart: jest.fn(),
+    offStop: jest.fn(),
+    offError: jest.fn(),
   };
   return rec;
 }
@@ -54,6 +58,8 @@ beforeEach(() => {
     createInnerAudioContext: jest.fn(() => audio),
     getRecorderManager: jest.fn(() => recorder),
     showToast: jest.fn(),
+    showModal: jest.fn(),
+    openSetting: jest.fn(),
     showLoading: jest.fn(),
     hideLoading: jest.fn(),
   };
@@ -116,7 +122,8 @@ describe('pages/story-edit', () => {
     expect(wx.showToast).not.toHaveBeenCalled();
   });
 
-  test('录音器回调：onStop 转交故事槽位，onError 复位并提示', () => {
+  test('录音器回调：onStop 转交故事槽位，onError 按错误类型提示或引导授权', () => {
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
     const ctx = bindConfig(page, { recordingIndex: 1 });
     ctx.handleRecorded = jest.fn();
     ctx._recordingTarget = 2;
@@ -129,7 +136,46 @@ describe('pages/story-edit', () => {
 
     recorder._error();
     expect(ctx.data.recordingIndex).toBe(-1);
+    expect(ctx._recordingTarget).toBeNull();
     expect(wx.showToast).toHaveBeenLastCalledWith({ title: '录音失败', icon: 'none' });
+    expect(warnSpy).not.toHaveBeenCalled();
+
+    recorder._error({ errMsg: 'operateRecorder:fail auth deny' });
+    expect(wx.showModal).toHaveBeenCalledTimes(1);
+    const modal = wx.showModal.mock.calls[0][0];
+    expect(modal.title).toBe('需要麦克风权限');
+    expect(modal.confirmText).toBe('去设置');
+    modal.success({ confirm: true });
+    expect(wx.openSetting).toHaveBeenCalledWith({});
+    modal.success({ confirm: false });
+    modal.success(null);
+    expect(wx.openSetting).toHaveBeenCalledTimes(1);
+    expect(warnSpy).toHaveBeenCalledWith('[story-edit] 录音失败:', 'operateRecorder:fail auth deny');
+
+    wx.showModal.mockClear();
+    recorder._error({ errMsg: 'operateRecorder:fail recorder not start' });
+    expect(wx.showModal).not.toHaveBeenCalled();
+    expect(wx.showToast).toHaveBeenLastCalledWith({ title: '录音失败', icon: 'none' });
+    warnSpy.mockRestore();
+  });
+
+  test('卸载后录音回调被忽略且不再弹提示', () => {
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const ctx = bindConfig(page, {
+      recordingIndex: 1,
+      stories: [{ topic: '旅行', audioFileID: '' }],
+    });
+    page.initRecorder.call(ctx);
+    ctx._unloaded = true;
+    recorder._start();
+    recorder._stop({ tempFilePath: 'wxfile://a.mp3' });
+    expect(uploadAudio).not.toHaveBeenCalled();
+    expect(ctx.data.recordingIndex).toBe(1);
+    recorder._error({ errMsg: 'operateRecorder:fail auth deny' });
+    expect(wx.showModal).not.toHaveBeenCalled();
+    expect(wx.showToast).not.toHaveBeenCalled();
+    expect(warnSpy).not.toHaveBeenCalled();
+    warnSpy.mockRestore();
   });
 
   test('onUnload：作废播放令牌并释放全局占用，录音中停止并标记卸载，销毁音频', () => {
@@ -141,19 +187,30 @@ describe('pages/story-edit', () => {
     expect(ctx._playToken).toBe(4);
     expect(releasePlayback).toHaveBeenCalledWith(ctx);
     expect(ctx._unloaded).toBe(true);
+    expect(ctx._recordingTarget).toBeNull();
     expect(ctx._recorder.stop).toHaveBeenCalled();
     expect(ctx._audio).toBeNull();
 
     const noRecorder = bindConfig(page, { recordingIndex: 0 });
     page.onUnload.call(noRecorder);
-    expect(noRecorder._unloaded).toBeUndefined();
+    expect(noRecorder._unloaded).toBe(true);
 
     const idle = bindConfig(page, { recordingIndex: -1 });
     idle._recorder = { stop: jest.fn() };
     page.onUnload.call(idle);
     expect(idle._recorder.stop).not.toHaveBeenCalled();
-    expect(idle._unloaded).toBeUndefined();
+    expect(idle._unloaded).toBe(true);
     expect(idle._playToken).toBe(1);
+  });
+
+  test('onUnload 解绑全局录音器监听，避免重进页面后旧回调串扰', () => {
+    const ctx = bindConfig(page);
+    page.initRecorder.call(ctx);
+    page.onUnload.call(ctx);
+    expect(recorder.offStart).toHaveBeenCalledWith(recorder._start);
+    expect(recorder.offStop).toHaveBeenCalledWith(recorder._stop);
+    expect(recorder.offError).toHaveBeenCalledWith(recorder._error);
+    expect(ctx._unloaded).toBe(true);
   });
 
   test('onAddStory 最多 5 条', () => {
@@ -218,9 +275,18 @@ describe('pages/story-edit', () => {
     expect(wx.showToast).toHaveBeenLastCalledWith({ title: '请先选择话题', icon: 'none' });
     expect(recorder.start).not.toHaveBeenCalled();
 
+    page.onTapRecord.call(ctx, { currentTarget: { dataset: { index: '5' } } });
+    expect(wx.showToast).toHaveBeenLastCalledWith({ title: '请先选择话题', icon: 'none' });
+    expect(recorder.start).not.toHaveBeenCalled();
+
+    ctx._audio = audio;
+    ctx.data.playingIndex = 1;
     page.onTapRecord.call(ctx, { currentTarget: { dataset: { index: '1' } } });
     expect(ctx._recordingTarget).toBe(1);
     expect(ctx.data.recordingIndex).toBe(1);
+    expect(ctx.data.playingIndex).toBe(-1);
+    expect(audio.stop).toHaveBeenCalled();
+    expect(stopActivePlayback).toHaveBeenCalled();
     expect(recorder.start).toHaveBeenCalledWith({ duration: 60000, format: 'mp3' });
 
     page.onTapStop.call(ctx);
@@ -228,6 +294,24 @@ describe('pages/story-edit', () => {
     ctx.data.recordingIndex = -1;
     page.onTapStop.call(ctx);
     expect(recorder.stop).toHaveBeenCalledTimes(1);
+  });
+
+  test('开始录音同步抛错时复位状态并引导授权', () => {
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const ctx = bindConfig(page, {
+      stories: [{ topic: '旅行', audioFileID: '' }],
+      recordingIndex: -1,
+    });
+    ctx._recorder = recorder;
+    recorder.start.mockImplementationOnce(() => {
+      throw { errMsg: 'operateRecorder:fail auth deny' };
+    });
+    page.onTapRecord.call(ctx, { currentTarget: { dataset: { index: '0' } } });
+    expect(ctx.data.recordingIndex).toBe(-1);
+    expect(ctx._recordingTarget).toBeNull();
+    expect(wx.showModal).toHaveBeenCalledTimes(1);
+    expect(wx.showToast).not.toHaveBeenCalled();
+    warnSpy.mockRestore();
   });
 
   test('handleRecorded：卸载、缺参、上传失败与成功上传后持久化', async () => {

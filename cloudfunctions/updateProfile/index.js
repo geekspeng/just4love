@@ -12,6 +12,7 @@ const ABOUT_KEYS = [
   'job', 'city', 'hometown', 'school', 'familyBackground', 'smoke', 'drink', 'gamble',
 ];
 const PRIVACY_KEYS = { asset: ['house', 'car', 'income'], contact: ['phone', 'wechat'] };
+const PHONE_RE = /^1[3-9]\d{9}$/;
 const TAG_KEYS = ['hobby', 'personality', 'food', 'media'];
 const ALBUM_MAX = 5;
 const STORIES_MAX = 5;
@@ -92,7 +93,9 @@ function sanitizePatch(patch, existing) {
       for (const k of PRIVACY_KEYS[section]) {
         if (k in obj) {
           if (!isStr(obj[k])) return { error: 'invalid privacy' };
-          clean[k] = obj[k];
+          const v = k === 'phone' ? obj[k].trim() : obj[k];
+          if (k === 'phone' && v && !PHONE_RE.test(v)) return { error: 'invalid phone' };
+          clean[k] = v;
         }
       }
       np[section] = clean;

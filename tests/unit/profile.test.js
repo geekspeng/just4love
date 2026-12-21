@@ -1,5 +1,5 @@
 // tests/unit/profile.test.js —— 空资料模板与草稿校验
-const { createEmptyProfile, validateProfileDraft } = require('../../miniprogram/utils/profile.js');
+const { createEmptyProfile, validateProfileDraft, isValidPhone } = require('../../miniprogram/utils/profile.js');
 
 describe('utils/profile', () => {
   test('空模板结构与契约一致', () => {
@@ -63,5 +63,32 @@ describe('utils/profile', () => {
     const p = createEmptyProfile(null);
     p.basic.nickname = '   ';
     expect(validateProfileDraft(p).message).toBe('请填写昵称');
+  });
+
+  test('isValidPhone：仅接受 11 位大陆手机号，允许首尾空白', () => {
+    expect(isValidPhone('13800000000')).toBe(true);
+    expect(isValidPhone(' 19912345678 ')).toBe(true);
+    expect(isValidPhone('12800000000')).toBe(false);
+    expect(isValidPhone('1380000000')).toBe(false);
+    expect(isValidPhone('138000000000')).toBe(false);
+    expect(isValidPhone('+8613800000000')).toBe(false);
+    expect(isValidPhone('1380000000a')).toBe(false);
+    expect(isValidPhone('')).toBe(false);
+    expect(isValidPhone(null)).toBe(false);
+    expect(isValidPhone(undefined)).toBe(false);
+  });
+
+  test('联系电话选填；填写时校验格式，basicInit 后同样生效', () => {
+    const p = createEmptyProfile(null);
+    p.basicInit = true;
+    p.privacy.contact.phone = '12345';
+    expect(validateProfileDraft(p)).toEqual({ ok: false, message: '请输入正确的手机号' });
+    p.privacy.contact.phone = '   ';
+    expect(validateProfileDraft(p)).toEqual({ ok: true });
+    p.privacy.contact.phone = ' 13900000000 ';
+    expect(validateProfileDraft(p)).toEqual({ ok: true });
+
+    const noPrivacy = { basicInit: true };
+    expect(validateProfileDraft(noPrivacy)).toEqual({ ok: true });
   });
 });
