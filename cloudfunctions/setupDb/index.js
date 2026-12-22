@@ -10,11 +10,12 @@ const COLLECTIONS = [
 ];
 const DEFAULT_QUOTAS = { normal: 5, verified: 15 };
 
-// 恋爱 DNA 题库（config/dnaQuestions，setupDb 幂等种子）
+// 恋爱 DNA 题库（config/dnaQuestions，setupDb 幂等种子；v2 增加不计分中立项 C）
 // 三级：初级 12 题（每轴 3）/ 进阶 8 题（每轴 2）/ 深层 8 题（每轴 2）；
-// 顺序解锁后累计每轴 3/5/7（奇数）→ 永不出现平票。
+// A/B 对应两极，顺序解锁后累计每轴 3/5/7（奇数）→ A/B 作答永不平票；
+// C 为「看情况」中立项不计分，若中立导致平票按 E/S/T/J 侧确定性兜底。
 const DNA_BANK = {
-  version: 1,
+  version: 2,
   levels: [
     {
       key: 'basic',
@@ -124,6 +125,14 @@ const DNA_BANK = {
   ],
 };
 
+// 每题统一补齐中立项：不计入任何轴，帮助用户表达「看情况」
+const DNA_NEUTRAL_OPTION = { value: 'C', label: '看情况，介于两者之间' };
+for (const level of DNA_BANK.levels) {
+  for (const question of level.questions) {
+    question.options.push(Object.assign({}, DNA_NEUTRAL_OPTION));
+  }
+}
+
 // 仅「文档不存在」（首次初始化）才视为可写入；网络/权限等读取错误原样抛出，
 // 避免瞬时读取失败把已策划的题库/配额覆盖成默认值。
 function isDocNotFound(e) {
@@ -147,9 +156,18 @@ async function seedConfigDoc(db, id, data) {
   return 'created';
 }
 
-// 幂等写入 config/dnaQuestions：不存在则建，存在不动
+// 题库版本化迁移：不存在则建；旧版本（version < 当前）覆盖升级；同/更高版本保持不动
 async function seedDnaQuestions(db) {
-  return seedConfigDoc(db, 'dnaQuestions', JSON.parse(JSON.stringify(DNA_BANK)));
+  const doc = db.collection('config').doc('dnaQuestions');
+  let existing = null;
+  try {
+    existing = (await doc.get()).data;
+  } catch (e) {
+    if (!isDocNotFound(e)) throw e;
+  }
+  if (existing && Number(existing.version || 1) >= DNA_BANK.version) return 'exists';
+  await doc.set({ data: JSON.parse(JSON.stringify(DNA_BANK)) });
+  return existing ? 'updated' : 'created';
 }
 
 // 幂等写入 config/quotas：不存在则建默认，存在不动（控制台改过的不覆盖）

@@ -95,6 +95,7 @@
         </view>
       </view>
     </view>
+    <view class="pc__dna-note text-secondary">仅供趣味参考，非专业心理评估</view>
   </view>
 
   <view class="pc__section" wx:if="{{tagGroups.length}}">

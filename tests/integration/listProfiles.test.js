@@ -227,17 +227,17 @@ describe('cloudfunctions/listProfiles', () => {
         }),
         pA: profile('pA', 'o-a', '2026-08-01T00:00:00Z', {
           tags: { hobby: ['旅行', '美食'] }, dna: Object.assign({}, DNA_FULL, { type: 'INFJ', typeLabel: '深度理想家' }),
-        }), // tag 100 + compat ENFP-INFJ 96 → 98
+        }), // tag 100 + compat ENFP-INFJ 96 → round(60+38.4)=98
         pB: profile('pB', 'o-b', '2026-08-05T00:00:00Z', {
           tags: { hobby: ['摄影'] }, dna: Object.assign({}, DNA_FULL, { type: 'ESTP', typeLabel: '行动冒险家' }),
-        }), // tag 0 + compat ENFP-ESTP 70 → 35
+        }), // tag 0 + compat ENFP-ESTP 72 → round(72*0.4)=29
         pC: profile('pC', 'o-c', '2026-08-03T00:00:00Z', { tags: { hobby: ['旅行'] } }), // tag 50，无 dna → 50
         pD: profile('pD', 'o-d', '2026-08-09T00:00:00Z', { tags: { hobby: ['电影'] } }), // tag 0（并集非空），无 dna → 0
       },
     });
     const res = await listProfilesByOpenid('o-viewer', {}, 1, 10, db);
     expect(res.list.map((x) => x._id)).toEqual(['pA', 'pC', 'pB', 'pD']);
-    expect(res.list.map((x) => x.matchScore)).toEqual([98, 50, 35, 0]);
+    expect(res.list.map((x) => x.matchScore)).toEqual([98, 50, 29, 0]);
     const a = res.list[0];
     expect(a.dna).toEqual({ level: 1, type: 'INFJ', typeLabel: '深度理想家' });
     expect(a.dna.answers).toBeUndefined();

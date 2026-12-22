@@ -29,7 +29,7 @@ describe('cloudfunctions/getDna', () => {
 
   test('成功：三级题库下发，选项剥离 axis/pole，返回本人 dna 与版本', async () => {
     const res = await getDnaByOpenid('o-a', seed());
-    expect(res.version).toBe(1);
+    expect(res.version).toBe(DNA_BANK.version);
     expect(res.levels.map((l) => l.key)).toEqual(['basic', 'advanced', 'deep']);
     expect(res.levels.map((l) => l.questions.length)).toEqual([12, 8, 8]);
     expect(res.levels[0].title).toBe('初级·趣味测试');

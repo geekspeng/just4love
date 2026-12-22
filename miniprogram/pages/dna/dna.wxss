@@ -1,3 +1,9 @@
+.dna__guide {
+  font-size: 24rpx;
+  line-height: 1.6;
+  margin-bottom: 20rpx;
+  padding: 0 8rpx;
+}
 .dna__result {
   margin-bottom: 24rpx;
   padding: 36rpx 32rpx;

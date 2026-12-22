@@ -468,3 +468,8 @@
     transform: scaleY(1.35);
   }
 }
+.pc__dna-note {
+  margin-top: 12rpx;
+  font-size: 22rpx;
+  line-height: 1.5;
+}

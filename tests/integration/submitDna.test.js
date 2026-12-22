@@ -42,9 +42,19 @@ describe('cloudfunctions/submitDna', () => {
     delete missingOne['basic-q1'];
     expect(await submitDnaByOpenid('o-a', 'basic', missingOne, seed(true)))
       .toEqual({ error: 'invalid answers' });
-    const badValue = Object.assign(answersFor('basic', 'A'), { 'basic-q1': 'C' });
+    const badValue = Object.assign(answersFor('basic', 'A'), { 'basic-q1': 'X' });
     expect(await submitDnaByOpenid('o-a', 'basic', badValue, seed(true)))
       .toEqual({ error: 'invalid answers' });
+  });
+
+  test('中立项 C 合法但不计入任何轴（其他 A 仍正常定类型）', async () => {
+    const db = seed(true);
+    const neutral = Object.assign(answersFor('basic', 'A'), { 'basic-q1': 'C' });
+    const res = await submitDnaByOpenid('o-a', 'basic', neutral, db);
+    expect(res.error).toBeUndefined();
+    expect(res.dna.answers['basic-q1']).toBe('C');
+    expect(res.dna.axes.EI).toEqual({ E: 2, I: 0 });
+    expect(res.dna.type).toBe('ESTJ');
   });
 
   test('层级顺序解锁：未完成 basic 不能答 advanced/deep', async () => {

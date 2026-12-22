@@ -20,7 +20,7 @@ describe('cloudfunctions/setupDb seedQuotaConfig', () => {
 });
 
 describe('cloudfunctions/setupDb seedDnaQuestions', () => {
-  test('题库结构：三级 12/8/8 题；每级每轴题数 3/2/2；选项 A/B 对应两极；id 全局唯一', () => {
+  test('题库结构：三级 12/8/8 题；每级每轴题数 3/2/2；A/B 对应两极、C 为不计分中立项；id 全局唯一', () => {
     expect(DNA_BANK.levels.map((l) => l.key)).toEqual(['basic', 'advanced', 'deep']);
     expect(DNA_BANK.levels.map((l) => l.questions.length)).toEqual([12, 8, 8]);
     const axes = ['EI', 'SN', 'TF', 'JP'];
@@ -30,11 +30,14 @@ describe('cloudfunctions/setupDb seedDnaQuestions', () => {
         const qs = lv.questions.filter((q) => q.options[0].axis === axis);
         expect(qs).toHaveLength(perAxis);
         qs.forEach((q) => {
-          expect(q.options.map((o) => o.value)).toEqual(['A', 'B']);
+          expect(q.options.map((o) => o.value)).toEqual(['A', 'B', 'C']);
           expect(q.options[0].axis).toBe(axis);
           expect(q.options[1].axis).toBe(axis);
           expect(q.options[0].pole).toBe(axis[0]);
           expect(q.options[1].pole).toBe(axis[1]);
+          expect(q.options[2].label).toContain('看情况');
+          expect(q.options[2].axis).toBeUndefined();
+          expect(q.options[2].pole).toBeUndefined();
         });
       }
     });
@@ -48,10 +51,24 @@ describe('cloudfunctions/setupDb seedDnaQuestions', () => {
     expect(await seedDnaQuestions(db)).toBe('created');
     const doc = await db.collection('config').doc('dnaQuestions').get();
     expect(doc.data.levels).toHaveLength(3);
-    expect(doc.data.version).toBe(1);
+    expect(doc.data.version).toBe(DNA_BANK.version);
+    expect(DNA_BANK.version).toBe(2);
     await db.collection('config').doc('dnaQuestions').set({ data: { version: 99, levels: [] } });
     expect(await seedDnaQuestions(db)).toBe('exists');
     expect((await db.collection('config').doc('dnaQuestions').get()).data.version).toBe(99);
+  });
+
+  test('旧版题库（version < 2 或缺 version）自动升级覆盖，新题库包含中立选项', async () => {
+    for (const oldVersion of [1, undefined]) {
+      const db = createMockDb();
+      await db.collection('config').doc('dnaQuestions').set({
+        data: { version: oldVersion, levels: [{ key: 'old', questions: [] }] },
+      });
+      expect(await seedDnaQuestions(db)).toBe('updated');
+      const doc = (await db.collection('config').doc('dnaQuestions').get()).data;
+      expect(doc.version).toBe(2);
+      expect(doc.levels[0].questions[0].options.map((o) => o.value)).toEqual(['A', 'B', 'C']);
+    }
   });
 });
 

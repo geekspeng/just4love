@@ -270,6 +270,7 @@ describe('components/profile-card 恋爱 DNA 与匹配度', () => {
     expect(html).toContain('ENFP');
     expect(html).toContain('热情灵感家');
     expect(html).toContain('已完成初级');
+    expect(html).toContain('仅供趣味参考，非专业心理评估');
     expect(html).toContain('匹配度 88%');
     comp.detach();
   });

@@ -18,7 +18,7 @@ const DNA_TYPE_LABELS = {
   ESTP: '行动冒险家', ESFP: '快乐气氛家', ENFP: '热情灵感家', ENTP: '机敏辩思者',
   ESTJ: '高效组织者', ESFJ: '热心协调者', ENFJ: '鼓舞引路人', ENTJ: '果断领航者',
 };
-const DNA_BASE_BY_DISTANCE = { 0: 88, 1: 78, 2: 70, 3: 74, 4: 82 };
+const DNA_BASE_BY_DISTANCE = { 0: 88, 1: 80, 2: 72, 3: 78, 4: 84 }; // U 型：相同/高度互补高，中间差异低
 const DNA_OVERRIDES = {
   'ENFP-INFJ': 96, 'ENFP-INTJ': 95, 'ENFJ-INFP': 96, 'ENTP-INTJ': 90,
   'ENTJ-INTP': 90, 'ESFP-ISTJ': 92, 'ESFP-ISFJ': 92, 'ESFJ-ISFP': 92,
@@ -63,7 +63,8 @@ function dnaCombineScores(tag, compatScore) {
   const hasT = typeof tag === 'number';
   const hasC = typeof compatScore === 'number';
   if (!hasT && !hasC) return null;
-  if (hasT && hasC) return Math.round((tag + compatScore) / 2);
+  // 标签是用户实际填写的资料（60%），DNA 仅作相处偏好参考（40%）
+  if (hasT && hasC) return Math.round(tag * 0.6 + compatScore * 0.4);
   return hasT ? tag : compatScore;
 }
 function dnaComputeMatch(myProfile, targetProfile) {

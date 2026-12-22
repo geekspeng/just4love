@@ -52,7 +52,7 @@ function seededDb() {
     },
     config: {
       dnaQuestions: {
-        _id: 'dnaQuestions', version: 1,
+        _id: 'dnaQuestions', version: 2,
         levels: [{ key: 'basic', title: '初级', intro: '', questions: [] }],
       },
       groupQr: { _id: 'groupQr', fileID: 'cloud://qr.png' },

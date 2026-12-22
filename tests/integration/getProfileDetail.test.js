@@ -272,12 +272,12 @@ describe('cloudfunctions/getProfileDetail', () => {
     expect(res.consents.dna).toBe('none');
   });
 
-  test('match 计算：标签 Jaccard 50 与 ENFP-ESTJ 兼容分 74 → score 62', async () => {
+  test('match 计算：标签 Jaccard 50 与 ENFP-ESTJ 兼容分 78 → 加权 score 61', async () => {
     const db = await dnaSeed();
     const res = await getProfileDetailByOpenid('o-normal', 'p-o-t3', db);
-    // 查看者 tag：旅行；目标：旅行+美食 → Jaccard 1/2 = 50；ENFP vs ESTJ 字母异 3 位 → 基础 74 → (50+74)/2=62
+    // 查看者 tag：旅行；目标：旅行+美食 → Jaccard 1/2 = 50；ENFP vs ESTJ 字母异 3 位 → 基础 78 → 50*0.6+78*0.4=61.2→61
     expect(res.match).toEqual({
-      score: 62, tagScore: 50, compatScore: 74, myType: 'ENFP', theirType: 'ESTJ',
+      score: 61, tagScore: 50, compatScore: 78, myType: 'ENFP', theirType: 'ESTJ',
     });
     const self = await getProfileDetailByOpenid('o-owner', 'p-o-owner', db);
     expect(self.match).toBeNull();
@@ -544,7 +544,7 @@ describe('getProfileDetail 额外边界', () => {
     });
     const stale = await getProfileDetailByOpenid('o-normal', 'p-o-t3', db);
     expect(stale.match).toEqual({
-      score: 62, tagScore: 50, compatScore: 74, myType: 'ENFP', theirType: 'ESTJ',
+      score: 61, tagScore: 50, compatScore: 78, myType: 'ENFP', theirType: 'ESTJ',
     });
 
     // 非法分数依次覆盖非 number / 负数 / 超上限
@@ -553,7 +553,7 @@ describe('getProfileDetail 额外边界', () => {
         data: Object.assign({}, rec, { targetVersion: 't2', score: bad }),
       });
       const r = await getProfileDetailByOpenid('o-normal', 'p-o-t3', db);
-      expect(r.match.score).toBe(62);
+      expect(r.match.score).toBe(61);
     }
 
     // 查看者版本不匹配也回退规则分
@@ -561,7 +561,7 @@ describe('getProfileDetail 额外边界', () => {
       data: Object.assign({}, rec, { viewerVersion: 'old', targetVersion: 't2', score: 99 }),
     });
     const viewerStale = await getProfileDetailByOpenid('o-normal', 'p-o-t3', db);
-    expect(viewerStale.match.score).toBe(62);
+    expect(viewerStale.match.score).toBe(61);
 
     // 双方无 DNA：模型分仍可用且 myType/theirType 落 null
     await db.collection('profiles').doc('p-o-normal').update({ data: { dna: null } });
@@ -594,7 +594,7 @@ describe('getProfileDetail 额外边界', () => {
     };
     const res = await getProfileDetailByOpenid('o-normal', 'p-o-t3', db);
     expect(res.match).toEqual({
-      score: 62, tagScore: 50, compatScore: 74, myType: 'ENFP', theirType: 'ESTJ',
+      score: 61, tagScore: 50, compatScore: 78, myType: 'ENFP', theirType: 'ESTJ',
     });
   });
 });

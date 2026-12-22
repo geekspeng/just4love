@@ -16,7 +16,7 @@
 ```
 just4love/
 ├── miniprogram/                  # 小程序前端（pages / components / utils / assets/tabbar）
-├── cloudfunctions/               # 21 个云函数（登录资料、遇见、互动授权、认证管理、恋爱 DNA）
+├── cloudfunctions/               # 22 个云函数（登录资料、遇见、互动授权、认证管理、恋爱 DNA、推荐预计算）
 ├── tests/                        # unit / integration / e2e + jest 配置
 ├── scripts/gen-tabbar-icons.js   # tabBar 图标生成脚本（纯 Node）
 ├── docs/superpowers/             # 各阶段设计/计划文档
@@ -216,10 +216,10 @@ npm run test:e2e
 
 ### 验收清单（对应设计文档 §10）
 
-- [x] 恋爱 DNA 三级问卷可完成（初级 12 题 / 进阶 8 题 / 深层 8 题），顺序解锁，服务端计分写入 `profiles.dna`
+- [x] 恋爱 DNA 三级问卷可完成（初级 12 题 / 进阶 8 题 / 深层 8 题，A/B 计分 + C 中立项），顺序解锁，服务端计分写入 `profiles.dna`
 - [x] DNA 页展示当前类型/中文昵称/已完成层级；已完成层级可重测覆盖
 - [x] 资料卡展示「恋爱 DNA」概要（类型 + 昵称 + 层级）；列表卡片展示匹配度徽标
-- [x] 遇见列表默认按匹配度加权排序（标签重合 50% + DNA 类型契合 50%，缺项退化，无数据按最新注册）
+- [x] 遇见列表默认按匹配度加权排序（标签重合 60% + DNA 类型契合 40%，缺项退化，无数据按最新注册）
 - [x] 筛选面板「故事话题」可用，云端过滤与既有维度取交集
 - [x] 详情页展示双方匹配度、恋爱 DNA 分析结果授权行（申请→同意→解锁→撤销）；授权后资料卡同区块展示概要与四轴维度（不含题目答案）
 - [x] 列表 CardVO 不泄漏 `dna.answers`；`updateProfile` 不接受 `dna` 写入

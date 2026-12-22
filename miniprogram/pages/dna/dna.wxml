@@ -1,4 +1,5 @@
 <view class="container dna">
+  <view class="text-secondary dna__guide">请凭第一感觉作答，拿不准可选「看情况」。结果仅供趣味参考，不代表专业心理评估。</view>
   <view class="card dna__result" wx:if="{{result}}">
     <view class="text-secondary dna__result-hint">你的恋爱 DNA</view>
     <view class="dna__type">{{result.type}} · {{result.typeLabel}}</view>

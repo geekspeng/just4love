@@ -41,8 +41,8 @@ describe('dnaLib 16 型兼容表', () => {
     expect(dnaLib.compat('INTJ', 'ENFP')).toBe(95);
     expect(dnaLib.compat('INFP', 'ENFJ')).toBe(96);
     expect(dnaLib.compat('ESFJ', 'ISTP')).toBe(86);
-    expect(dnaLib.compat('INFJ', 'ESTP')).toBe(82); // 4 字母全异基础分
-    expect(dnaLib.compat('ENFP', 'ESTP')).toBe(70); // 2 字母不同基础分
+    expect(dnaLib.compat('INFJ', 'ESTP')).toBe(84); // 4 字母全异基础分
+    expect(dnaLib.compat('ENFP', 'ESTP')).toBe(72); // 2 字母不同基础分
     expect(dnaLib.compat('XXXX', 'ENFP')).toBeNull();
   });
 });
@@ -58,8 +58,8 @@ describe('dnaLib 标签与匹配度', () => {
       .toBe(dnaLib.tagScore({ hobby: ['美食', '摄影'] }, { hobby: ['旅行', '美食'] }));
   });
 
-  test('combineScores：双项平均、单项退化、全无 null', () => {
-    expect(dnaLib.combineScores(50, 96)).toBe(73);
+  test('combineScores：标签 60% + DNA 40% 加权、单项退化、全无 null', () => {
+    expect(dnaLib.combineScores(50, 96)).toBe(68);
     expect(dnaLib.combineScores(50, null)).toBe(50);
     expect(dnaLib.combineScores(null, 80)).toBe(80);
     expect(dnaLib.combineScores(null, null)).toBeNull();
@@ -69,7 +69,7 @@ describe('dnaLib 标签与匹配度', () => {
     const me = { tags: { hobby: ['旅行', '美食'] }, dna: { type: 'ENFP' } };
     const target = { tags: { hobby: ['美食', '摄影'] }, dna: { type: 'INFJ' } };
     expect(dnaLib.computeMatch(me, target)).toEqual({
-      score: 65, tagScore: 33, compatScore: 96, myType: 'ENFP', theirType: 'INFJ',
+      score: 58, tagScore: 33, compatScore: 96, myType: 'ENFP', theirType: 'INFJ',
     });
     const tagOnly = dnaLib.computeMatch(me, { tags: { hobby: ['美食', '摄影'] } });
     expect(tagOnly).toEqual({ score: 33, tagScore: 33, compatScore: null, myType: 'ENFP', theirType: null });
@@ -90,7 +90,15 @@ describe('dnaLib 计分与类型', () => {
     expect(dnaLib.deriveType(bAxes)).toBe('INFP');
   });
 
-  test('三级累计每轴 7 题（奇数）永不平票；未完成层级答案不计分', () => {
+  test('中立选项 C 不落入任何轴；全中立时按 E/S/T/J 侧兜底仍生成合法 16 型', () => {
+    const neutral = dnaLib.computeAxes(DNA_BANK.levels, ['basic'], answersFor('basic', 'C'));
+    expect(neutral).toEqual({
+      EI: { E: 0, I: 0 }, SN: { S: 0, N: 0 }, TF: { T: 0, F: 0 }, JP: { J: 0, P: 0 },
+    });
+    expect(dnaLib.deriveType(neutral)).toBe('ESTJ');
+  });
+
+  test('三级累计每轴 7 题（奇数）A/B 永不平票；未完成层级答案不计分', () => {
     const answers = Object.assign(
       {}, answersFor('basic', 'A'), answersFor('advanced', 'A'), answersFor('deep', 'A')
     );
@@ -136,7 +144,7 @@ describe('dnaLib 三处副本一致性', () => {
       expect(lib.computeMatch(
         { tags: { hobby: ['旅行'] }, dna: { type: 'ENFP' } },
         { tags: { hobby: ['旅行', '美食'] }, dna: { type: 'ESTJ' } }
-      )).toEqual({ score: 62, tagScore: 50, compatScore: 74, myType: 'ENFP', theirType: 'ESTJ' });
+      )).toEqual({ score: 61, tagScore: 50, compatScore: 78, myType: 'ENFP', theirType: 'ESTJ' });
     }
   });
 });
@@ -166,7 +174,7 @@ describe('dnaLib 边界输入（三副本逐一校验）', () => {
   });
 
   test.each(libs)('%s：combineScores 单侧/双侧/全缺', (_name, lib) => {
-    expect(lib.combineScores(50, 96)).toBe(73);
+    expect(lib.combineScores(50, 96)).toBe(68);
     expect(lib.combineScores(50, null)).toBe(50);
     expect(lib.combineScores(null, 80)).toBe(80);
     expect(lib.combineScores(null, null)).toBeNull();

@@ -1,4 +1,6 @@
 // tests/unit/dna-page.test.js —— 恋爱 DNA 页：三级解锁、作答、提交与结果展示
+const fs = require('fs');
+const path = require('path');
 jest.mock('../../miniprogram/utils/request.js', () => ({ callFunction: jest.fn() }));
 jest.mock('../../miniprogram/utils/auth.js', () => ({ ensureLogin: jest.fn() }));
 
@@ -187,5 +189,15 @@ describe('pages/dna', () => {
     await page.onSubmitLevel.call(ctx, { currentTarget: { dataset: { key: 'basic' } } });
     expect(wx.showToast).toHaveBeenLastCalledWith({ title: '提交失败，请稍后再试', icon: 'none' });
     expect(ctx.data.submitting).toBe(false);
+  });
+
+  test('页面文案明确趣味参考/非专业评估与非强制中立选项提示', () => {
+    const wxml = fs.readFileSync(
+      path.resolve(__dirname, '../../miniprogram/pages/dna/dna.wxml'),
+      'utf8'
+    );
+    expect(wxml).toContain('仅供趣味参考');
+    expect(wxml).toContain('不代表专业心理评估');
+    expect(wxml).toContain('看情况');
   });
 });
