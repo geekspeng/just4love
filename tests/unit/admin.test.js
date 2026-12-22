@@ -316,4 +316,33 @@ describe('pages/admin', () => {
     page.onPreview.call(ctx, { currentTarget: { dataset: { url: 'u1', urls: ['u1', 'u2'] } } });
     expect(wx.previewImage).toHaveBeenLastCalledWith({ urls: ['u1', 'u2'], current: 'u1', fail: expect.any(Function) });
   });
+
+  test('onRestoreReport 二次确认后恢复展示，成功/失败提示并刷新举报列表', async () => {
+    const ctx = bindConfig(page);
+    ctx.loadReports = jest.fn();
+    ctx.doRestoreReport = jest.fn();
+
+    page.onRestoreReport.call(ctx, { currentTarget: { dataset: { id: 'pB' } } });
+    const modal = wx.showModal.mock.calls[0][0];
+    expect(modal.title).toBe('恢复资料展示');
+    modal.success({ confirm: false });
+    expect(ctx.doRestoreReport).not.toHaveBeenCalled();
+    await modal.success({ confirm: true });
+    expect(ctx.doRestoreReport).toHaveBeenCalledWith('pB');
+
+    callFunction.mockResolvedValueOnce({ profileId: 'pB', listed: true, forceHidden: false });
+    await page.doRestoreReport.call(ctx, 'pB');
+    expect(callFunction).toHaveBeenLastCalledWith('admin', { action: 'setProfileFlags', profileId: 'pB', forceHidden: false });
+    expect(wx.showToast).toHaveBeenLastCalledWith({ title: '已恢复展示', icon: 'none' });
+    expect(ctx.loadReports).toHaveBeenCalledTimes(1);
+
+    callFunction.mockResolvedValueOnce({ error: 'not found' });
+    await page.doRestoreReport.call(ctx, 'p-missing');
+    expect(wx.showToast).toHaveBeenLastCalledWith({ title: '操作失败', icon: 'none' });
+    expect(ctx.loadReports).toHaveBeenCalledTimes(1);
+
+    callFunction.mockResolvedValueOnce(null);
+    await page.doRestoreReport.call(ctx, 'p-null');
+    expect(ctx.loadReports).toHaveBeenCalledTimes(1);
+  });
 });

@@ -1,5 +1,5 @@
-// tests/unit/filter-panel-layout.test.js —— 筛选面板（行内下拉浮层）布局守卫
-// 点击筛选条后在面板下方展开浮层：绝对定位盖住嘉宾列表，不把列表往下挤；
+// tests/unit/filter-panel-layout.test.js —— 筛选面板下拉浮层与遮蔽层布局守卫
+// 点击筛选条后：全屏遮蔽层拦住列表点击（点外部关闭筛选），浮层位于遮蔽层之上；
 // 浮层内筛选内容可滚动，操作栏固定在浮层底部，避免「应用筛选/重置」被遮挡。
 const fs = require('fs');
 const path = require('path');
@@ -23,11 +23,16 @@ function rule(selector) {
   return m[1];
 }
 
-describe('filter-panel 行内下拉浮层布局', () => {
-  test('展开态在面板内渲染下拉浮层，不使用遮罩/底部弹层/scroll-view 弹层', () => {
-    expect(WXML).not.toMatch(/fp__mask|fp__sheet/);
+describe('filter-panel 下拉浮层与遮蔽层布局', () => {
+  test('展开态渲染全屏遮蔽层，点击遮蔽层关闭筛选，不使用底部弹层/scroll-view', () => {
+    expect(WXML).not.toMatch(/fp__sheet/);
     expect(WXML).not.toMatch(/<scroll-view/);
     expect(WXML).not.toMatch(/onPreventScroll/);
+    const mask = WXML.match(/<view\b[^>]*class="fp__mask"[^>]*>/);
+    expect(mask).not.toBeNull();
+    expect(mask[0]).toMatch(/wx:if="\{\{expanded\}\}"/);
+    expect(mask[0]).toMatch(/catchtap="onMaskTap"/);
+    expect(mask[0]).toMatch(/catchtouchmove="onMaskTouchMove"/);
     expect(WXML).toMatch(/<view class="[^"]*fp__dropdown[^"]*" wx:if="\{\{expanded\}\}">/);
   });
 
@@ -40,26 +45,41 @@ describe('filter-panel 行内下拉浮层布局', () => {
     expect(bodyStart).toBeGreaterThan(dropdownStart);
     expect(actionsStart).toBeGreaterThan(bodyStart);
     expect(pickerStart).toBeGreaterThan(actionsStart);
-    expect(WXML.slice(bodyStart, actionsStart)).toContain('selStoryType');
+    expect(WXML.slice(bodyStart, actionsStart)).toContain('selStoryTopic');
+    expect(WXML).not.toContain('selStoryType');
+    expect(WXML).not.toContain('故事类型');
     const actions = WXML.slice(actionsStart, pickerStart).match(/<view class="fp__actions">([\s\S]*?)<\/view>/);
     expect(actions).not.toBeNull();
     expect(actions[1]).toMatch(/bind:tap="onReset"[^>]*>重置/);
     expect(actions[1]).toMatch(/bind:tap="onApply"[^>]*>应用筛选/);
   });
 
-  test('浮层绝对定位遮盖列表，不占据文档流高度', () => {
-    expect(WXSS).not.toMatch(/\.fp__mask|\.fp__sheet/);
+  test('遮蔽层全屏固定并位于列表之上，筛选条与浮层在遮蔽层之上保持可点', () => {
+    expect(WXSS).not.toMatch(/\.fp__sheet/);
     const root = rule('.fp');
     expect(root).toMatch(/position:\s*relative;/);
+    const mask = rule('.fp__mask');
+    expect(mask).toMatch(/position:\s*fixed;/);
+    expect(mask).toMatch(/top:\s*0;/);
+    expect(mask).toMatch(/left:\s*0;/);
+    expect(mask).toMatch(/right:\s*0;/);
+    expect(mask).toMatch(/bottom:\s*0;/);
+    expect(mask).toMatch(/z-index:\s*\d+;/);
+    expect(mask).toMatch(/background:\s*rgba\(/);
+    const maskZ = Number(mask.match(/z-index:\s*(\d+);/)[1]);
     const dropdown = rule('.fp__dropdown');
     expect(dropdown).toMatch(/position:\s*absolute;/);
     expect(dropdown).toMatch(/top:\s*100%;/);
     expect(dropdown).toMatch(/left:\s*0;/);
     expect(dropdown).toMatch(/right:\s*0;/);
-    expect(dropdown).toMatch(/z-index:\s*\d+;/);
+    expect(Number(dropdown.match(/z-index:\s*(\d+);/)[1])).toBeGreaterThan(maskZ);
     expect(dropdown).toMatch(/max-height:\s*\d+vh;/);
     expect(dropdown).toMatch(/display:\s*flex;/);
     expect(dropdown).toMatch(/flex-direction:\s*column;/);
+    const bar = rule('.fp__bar');
+    expect(bar).toMatch(/position:\s*relative;/);
+    expect(Number(bar.match(/z-index:\s*(\d+);/)[1])).toBeGreaterThan(maskZ);
+    expect(bar).toMatch(/background:\s*#ffffff;/);
     const body = rule('.fp__body');
     expect(body).toMatch(/flex:\s*1;/);
     expect(body).toMatch(/min-height:\s*0;/);

@@ -28,6 +28,20 @@ describe('components/filter-panel', () => {
     comp.detach();
   });
 
+  test('点击遮蔽层关闭筛选：收起面板且不误触发筛选变更，未应用的临时选择保留', () => {
+    const comp = render();
+    const spy = jest.fn();
+    comp.instance.triggerEvent = spy;
+    comp.instance.onToggle();
+    comp.instance.onToggleSelect({ currentTarget: { dataset: { group: 'selEducations', item: '本科' } } });
+    comp.instance.onMaskTap();
+    expect(comp.data.expanded).toBe(false);
+    expect(spy).not.toHaveBeenCalled();
+    expect(comp.data.selEducations).toEqual(['本科']);
+    comp.instance.onMaskTouchMove();
+    comp.detach();
+  });
+
   test('chipGroups 覆盖三组维度（学历 5 / 婚姻 3 / 职业 11）', () => {
     const comp = render();
     expect(comp.data.chipGroups.map((g) => g.title)).toEqual(['学历', '婚姻状况', '职业']);
@@ -55,7 +69,8 @@ describe('components/filter-panel', () => {
     comp.instance.onTapRange({ currentTarget: { dataset: { field: 'ageMin' } } });
     expect(comp.data.pickerVisible).toBe(true);
     expect(comp.data.pickerTitle).toBe('年龄下限');
-    expect(comp.data.pickerOptions).toHaveLength(53); // 18-70 岁
+    expect(comp.data.pickerOptions).toHaveLength(54); // 不限 + 18-70 岁
+    expect(comp.data.pickerOptions[0]).toEqual({ label: '不限', value: '不限' });
     expect(comp.data.pickerValue).toEqual([]); // 未选过 → 空
     comp.instance.onRangeConfirm({ detail: { value: [25] } });
     expect(comp.data.pickerVisible).toBe(false);
@@ -67,7 +82,8 @@ describe('components/filter-panel', () => {
 
     comp.instance.onTapRange({ currentTarget: { dataset: { field: 'heightMax' } } });
     expect(comp.data.pickerTitle).toBe('身高上限');
-    expect(comp.data.pickerOptions).toHaveLength(36); // 140-210 步进 2
+    expect(comp.data.pickerOptions).toHaveLength(37); // 不限 + 140-210 步进 2
+    expect(comp.data.pickerOptions[0]).toEqual({ label: '不限', value: '不限' });
     comp.instance.onRangeConfirm({ detail: { value: [178] } });
     expect(comp.data.selHeightMax).toBe(178);
 
@@ -76,6 +92,42 @@ describe('components/filter-panel', () => {
     comp.instance.onRangeCancel();
     expect(comp.data.pickerVisible).toBe(false);
     expect(comp.data.selAgeMax).toBe('不限');
+    comp.detach();
+  });
+
+  test('年龄/身高区间可选「不限」清除：单端、双端均可恢复', () => {
+    const comp = render();
+    const spy = jest.fn();
+    comp.instance.triggerEvent = spy;
+    const pick = (field, value) => {
+      comp.instance.onTapRange({ currentTarget: { dataset: { field } } });
+      comp.instance.onRangeConfirm({ detail: { value: [value] } });
+    };
+    pick('ageMin', 25);
+    pick('ageMax', 35);
+    pick('heightMin', 160);
+    pick('heightMax', 180);
+
+    pick('ageMin', '不限');
+    comp.instance.onApply();
+    expect(comp.data.selAgeMin).toBe('不限');
+    expect(spy).toHaveBeenLastCalledWith('change', {
+      filter: { ageMax: 35, heightMin: 160, heightMax: 180 },
+    });
+
+    pick('ageMax', '不限');
+    comp.instance.onApply();
+    expect(spy).toHaveBeenLastCalledWith('change', {
+      filter: { heightMin: 160, heightMax: 180 },
+    });
+
+    pick('heightMin', '不限');
+    comp.instance.onApply();
+    expect(spy).toHaveBeenLastCalledWith('change', { filter: { heightMax: 180 } });
+
+    pick('heightMax', '不限');
+    comp.instance.onApply();
+    expect(spy).toHaveBeenLastCalledWith('change', { filter: {} });
     comp.detach();
   });
 
@@ -125,7 +177,7 @@ describe('components/filter-panel', () => {
     comp.detach();
   });
 
-  test('应用后收起面板（回到列表），重置保持面板展开', () => {
+  test('应用与重置都会收起面板（关闭遮蔽层）', () => {
     const comp = render();
     const spy = jest.fn();
     comp.instance.triggerEvent = spy;
@@ -135,8 +187,9 @@ describe('components/filter-panel', () => {
     expect(comp.data.expanded).toBe(false);
     expect(spy).toHaveBeenCalledWith('change', { filter: {} });
     comp.instance.onToggle();
-    comp.instance.onReset();
     expect(comp.data.expanded).toBe(true);
+    comp.instance.onReset();
+    expect(comp.data.expanded).toBe(false);
     expect(spy).toHaveBeenLastCalledWith('change', { filter: {} });
     comp.detach();
   });
@@ -159,10 +212,15 @@ describe('components/filter-panel', () => {
     comp.detach();
   });
 
-  test('故事话题/类型 picker：选择写回、应用输出、重置清空', () => {
+  test('故事话题 picker：选择写回、应用输出、重置清空；故事类型筛选已移除', () => {
     const comp = render();
     const spy = jest.fn();
     comp.instance.triggerEvent = spy;
+
+    // 故事类型是筛选专属的人造分组，与话题冗余且会互相冲突，已移除
+    comp.instance.onTapRange({ currentTarget: { dataset: { field: 'storyType' } } });
+    expect(comp.data.pickerVisible).toBe(false);
+    expect(comp.data.pickerTitle).toBe('');
 
     comp.instance.onTapRange({ currentTarget: { dataset: { field: 'storyTopic' } } });
     expect(comp.data.pickerVisible).toBe(true);
@@ -172,15 +230,8 @@ describe('components/filter-panel', () => {
     comp.instance.onRangeConfirm({ detail: { value: ['我的周末'] } });
     expect(comp.data.selStoryTopic).toBe('我的周末');
 
-    comp.instance.onTapRange({ currentTarget: { dataset: { field: 'storyType' } } });
-    expect(comp.data.pickerOptions).toHaveLength(5); // 不限 + 4 类型
-    comp.instance.onRangeConfirm({ detail: { value: ['兴趣爱好'] } });
-    expect(comp.data.selStoryType).toBe('兴趣爱好');
-
     comp.instance.onApply();
-    expect(spy).toHaveBeenCalledWith('change', {
-      filter: { storyTopic: '我的周末', storyType: '兴趣爱好' },
-    });
+    expect(spy).toHaveBeenCalledWith('change', { filter: { storyTopic: '我的周末' } });
 
     // 回显当前值；选择「不限」(value='') 清空该字段
     comp.instance.onTapRange({ currentTarget: { dataset: { field: 'storyTopic' } } });
@@ -188,7 +239,7 @@ describe('components/filter-panel', () => {
     comp.instance.onRangeConfirm({ detail: { value: [''] } });
     expect(comp.data.selStoryTopic).toBe('');
     comp.instance.onApply();
-    expect(spy).toHaveBeenLastCalledWith('change', { filter: { storyType: '兴趣爱好' } });
+    expect(spy).toHaveBeenLastCalledWith('change', { filter: {} });
 
     // 不选（回显空/不限）不输出字段
     const comp2 = render();
@@ -200,7 +251,6 @@ describe('components/filter-panel', () => {
     // 重置清空
     comp.instance.onReset();
     expect(comp.data.selStoryTopic).toBe('');
-    expect(comp.data.selStoryType).toBe('');
     expect(spy).toHaveBeenLastCalledWith('change', { filter: {} });
     comp.detach();
     comp2.detach();
@@ -268,14 +318,12 @@ describe('components/filter-panel', () => {
     comp.instance.onRangeConfirm({ detail: { value: [180] } });
     comp.instance.onTapRange({ currentTarget: { dataset: { field: 'storyTopic' } } });
     comp.instance.onRangeConfirm({ detail: { value: ['我的周末'] } });
-    comp.instance.onTapRange({ currentTarget: { dataset: { field: 'storyType' } } });
-    comp.instance.onRangeConfirm({ detail: { value: ['兴趣爱好'] } });
     comp.instance.onApply();
     expect(spy).toHaveBeenLastCalledWith('change', {
       filter: {
         ageMin: 25, ageMax: 35, heightMin: 160, heightMax: 180,
         educations: ['本科'], emotionalStatuses: ['离异'], jobs: ['医疗健康'],
-        cities: ['广东省 深圳市'], storyTopic: '我的周末', storyType: '兴趣爱好',
+        cities: ['广东省 深圳市'], storyTopic: '我的周末',
       },
     });
 
@@ -283,7 +331,7 @@ describe('components/filter-panel', () => {
     expect(comp.data).toMatchObject({
       selAgeMin: '不限', selAgeMax: '不限', selHeightMin: '不限', selHeightMax: '不限',
       selEducations: [], selEmotionalStatuses: [], selJobs: [], selCities: [],
-      selStoryTopic: '', selStoryType: '', pickerVisible: false, regionVisible: false,
+      selStoryTopic: '', pickerVisible: false, regionVisible: false,
     });
     expect(comp.data.chipGroups.every((g) => g.items.every((i) => !i.on))).toBe(true);
     expect(spy).toHaveBeenLastCalledWith('change', { filter: {} });

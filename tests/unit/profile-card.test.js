@@ -312,18 +312,33 @@ describe('components/profile-card 紧凑列表模式', () => {
     matchScore: 88,
   });
 
-  test('compact=true 渲染紧凑卡片：姓名/实名/匹配度/关键信息/标签/照片预览，不展开完整详情区块', () => {
+  test('compact=true 渲染紧凑卡片：姓名/实名/匹配度/身高体重/关键信息/标签/照片预览，不展开完整详情区块', () => {
     const comp = render({ profile: COMPACT, verified: true, compact: true });
     const html = comp.dom.innerHTML;
     expect(html).toContain('pc--compact');
     expect(html).toContain('小鱼');
     expect(html).toContain('已实名');
     expect(html).toContain('匹配度 88%');
-    expect(html).toContain('广东省 深圳市');
+    const meta = comp.querySelector('.pcc__meta');
+    expect(meta.dom.textContent).toContain('165cm');
+    expect(meta.dom.textContent).toContain('50kg');
+    expect(meta.dom.textContent).toContain('广东省 深圳市');
     expect(html).toContain('旅行');
     expect(html).toContain('pc__media');
     expect(html).not.toContain('关于我');
     expect(html).not.toContain('希望你成熟稳重');
+    comp.detach();
+  });
+
+  test('compact=true 身高/体重缺失时不渲染单位占位', () => {
+    const noMetrics = Object.assign({}, COMPACT, {
+      about: Object.assign({}, COMPACT.about, { height: null, weight: null }),
+    });
+    const comp = render({ profile: noMetrics, verified: true, compact: true });
+    const meta = comp.querySelector('.pcc__meta');
+    expect(meta.dom.textContent).toContain('广东省 深圳市');
+    expect(meta.dom.textContent).not.toContain('cm');
+    expect(meta.dom.textContent).not.toContain('kg');
     comp.detach();
   });
 
@@ -341,16 +356,23 @@ describe('components/profile-card 紧凑列表模式', () => {
     wx.cloud.getTempFileURL = jest.fn();
   });
 
-  test('compact=true 且 liked=true 渲染「已心动」特别标识；liked=false 不渲染', () => {
+  test('compact=true 且 liked=true 在左上角独立展示「已心动」，不与实名/匹配度同排；liked=false 不渲染', () => {
     const liked = render({ profile: COMPACT, verified: true, compact: true, liked: true });
     const titleRow = liked.querySelector('.pcc__title-row');
-    expect(titleRow.dom.textContent).toContain('已心动');
-    expect(liked.querySelector('.pcc__badge--liked')).toBeTruthy();
+    expect(titleRow.dom.textContent).toContain('已实名');
+    expect(titleRow.dom.textContent).toContain('匹配度 88%');
+    expect(titleRow.dom.textContent).not.toContain('已心动');
+
+    const corner = liked.querySelector('.pcc__liked-corner');
+    expect(corner).toBeTruthy();
+    expect(corner.dom.textContent).toContain('已心动');
+    const cardHtml = liked.querySelector('.pc--compact').dom.innerHTML;
+    expect(cardHtml.indexOf('pcc__liked-corner')).toBeLessThan(cardHtml.indexOf('pcc__top'));
     liked.detach();
 
     const plain = render({ profile: COMPACT, verified: true, compact: true, liked: false });
     expect(plain.dom.innerHTML).not.toContain('已心动');
-    expect(plain.querySelector('.pcc__badge--liked')).toBeFalsy();
+    expect(plain.querySelector('.pcc__liked-corner')).toBeFalsy();
     plain.detach();
   });
 

@@ -269,6 +269,25 @@
 }
 
 /* 推荐流紧凑卡片 */
+.pcc__liked-corner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  margin-bottom: 16rpx;
+  padding: 9rpx 20rpx 9rpx 16rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, var(--color-primary, #B05248), var(--color-primary-dark, #934036));
+  color: #ffffff;
+  font-size: 24rpx;
+  font-weight: 700;
+  line-height: 1.2;
+  box-shadow: 0 6rpx 16rpx rgba(176, 82, 72, 0.24);
+}
+.pcc__liked-heart {
+  font-size: 24rpx;
+  line-height: 1;
+  color: #FFE4DE;
+}
 .pcc__top {
   display: flex;
   align-items: flex-start;
@@ -312,11 +331,6 @@
 .pcc__badge--verify {
   color: #2d9c68;
   background: #eaf8f1;
-}
-.pcc__badge--liked {
-  color: var(--color-primary, #B05248);
-  background: var(--color-primary-light, #FBF0ED);
-  border: 1rpx solid rgba(176, 82, 72, 0.24);
 }
 .pcc__badge--match {
   color: #ffffff;

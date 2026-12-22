@@ -44,6 +44,8 @@ function buildShareCoverData(profile, verified) {
   const metaParts = [];
   if (age) metaParts.push(age);
   if (basic.gender) metaParts.push(basic.gender);
+  if (about.height) metaParts.push(about.height + 'cm');
+  if (about.weight) metaParts.push(about.weight + 'kg');
   if (about.city) metaParts.push(about.city);
   if (about.education) metaParts.push(about.education);
   const jobParts = [about.job, about.school].filter(Boolean);

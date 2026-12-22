@@ -1,5 +1,5 @@
 // listProfiles 云函数 —— 「遇见」列表：异性显示 + 筛选 + 匹配度加权排序 + 分页 + 脱敏 CardVO
-// 入参 { filter, page, pageSize }；filter 含既有标量维度 + storyTopic/storyType。
+// 入参 { filter, page, pageSize }；filter 含既有标量维度 + storyTopic。
 // 流程：DB where/orderBy 按 1000/批 skip 分批取全量候选 → 内存过滤（下架/无感/故事）→ 匹配度 → 排序 → 内存切页。
 // CardVO 附带 liked（当前用户是否已心动该嘉宾）供列表卡片展示特别标识。
 // 排序：有 matchScore 在前按 score 降序；无分在后；同分按 createdAt 降序（缺省回退 users.createdAt）→ _id 升序稳定。
@@ -120,14 +120,12 @@ const MAX_PAGE_SIZE = 20;
 const FETCH_BATCH = 1000; // 云数据库单次 get 上限：按 skip 分批取全量，避免截断与偏最新注册的偏差
 const USER_IN_BATCH = 100; // users 回退查询单批 in 大小；显式 limit 覆盖云数据库默认 100 上限
 const VERIFIED_ROLES = ['verified', 'admin'];
-// 与 miniprogram/utils/options.js 的 STORY_TYPES / STORY_TOPICS 同步（部署根隔离）
-const STORY_TYPES = {
-  '生活日常': ['我的周末', '我的工作日常', '家乡的味道'],
-  '兴趣爱好': ['我的爱好', '一次难忘的旅行', '理想的约会'],
-  '情感心声': ['我为什么单身', '我的爱情观', '难忘的友情'],
-  '成长家庭': ['家庭对我的影响', '我最自豪的事', '未来五年规划'],
-};
-const STORY_TOPICS = Object.keys(STORY_TYPES).reduce((acc, k) => acc.concat(STORY_TYPES[k]), []);
+// 与 miniprogram/utils/options.js 的 STORY_TOPICS 同步（部署根隔离；故事类型筛选已移除）
+const STORY_TOPICS = [
+  '我的周末', '一次难忘的旅行', '我为什么单身', '我的工作日常',
+  '家庭对我的影响', '我最自豪的事', '理想的约会', '我的爱好',
+  '未来五年规划', '我的爱情观', '难忘的友情', '家乡的味道',
+];
 
 let db = null;
 function getDb() {
@@ -191,15 +189,11 @@ function buildWhere(db, filter, viewerOpenid, oppositeGender) {
   return where;
 }
 
-// 故事筛选（内存）：storyTopic 精确匹配某话题；storyType 展开为类型内话题集合；未知值忽略
+// 故事筛选（内存）：storyTopic 精确匹配某话题；未知值忽略
 function matchStoryFilter(p, f) {
   const stories = Array.isArray(p.stories) ? p.stories : [];
   if (typeof f.storyTopic === 'string' && STORY_TOPICS.indexOf(f.storyTopic) >= 0) {
     if (!stories.some((s) => s && s.topic === f.storyTopic)) return false;
-  }
-  if (typeof f.storyType === 'string' && Object.prototype.hasOwnProperty.call(STORY_TYPES, f.storyType)) {
-    const topics = STORY_TYPES[f.storyType];
-    if (!stories.some((s) => s && topics.indexOf(s.topic) >= 0)) return false;
   }
   return true;
 }
@@ -248,7 +242,8 @@ async function listProfilesByOpenid(openid, filter, page, pageSize, db) {
     .skip(offset).limit(limit));
 
   const candidates = allCandidates.filter(
-    (r) => r.listed !== false && !passedIds.has(r._id) && matchStoryFilter(r, f)
+    (r) => r.listed !== false && r.forceHidden !== true
+      && !passedIds.has(r._id) && matchStoryFilter(r, f)
   );
 
   // createdAt 缺失回退 users.createdAt（P3 遗留）；openid 去重后分批 in 查询并显式 limit
@@ -315,4 +310,4 @@ exports.main = async (event) => {
 };
 exports.listProfilesByOpenid = listProfilesByOpenid;
 exports.dnaLib = DNA_LIB;
-exports.STORY_TYPES = STORY_TYPES;
+exports.STORY_TOPICS = STORY_TOPICS;

@@ -199,6 +199,18 @@ describe('cloudfunctions/listProfiles', () => {
     expect(res.list.map((x) => x._id)).toEqual(['pOn']); // pOff 被下架排除
   });
 
+  test('被举报强制隐藏的嘉宾不出现在列表（forceHidden:true 排除；false/缺省视为可见）', async () => {
+    const db = createMockDb({
+      profiles: {
+        pVisible: profile('pVisible', 'o-visible', '2026-08-03T00:00:00Z'),
+        pExplicit: profile('pExplicit', 'o-explicit', '2026-08-02T00:00:00Z', { forceHidden: false }),
+        pHidden: profile('pHidden', 'o-hidden', '2026-08-01T00:00:00Z', { forceHidden: true }),
+      },
+    });
+    const res = await listProfilesByOpenid('o-viewer', {}, 1, 10, db);
+    expect(res.list.map((x) => x._id)).toEqual(['pVisible', 'pExplicit']);
+  });
+
   test('dna 概要 + matchScore：不泄漏 answers；加权排序（有分在前 score 降序，无分后 createdAt 降序）', async () => {
     const db = createMockDb({
       users: {
@@ -342,7 +354,7 @@ describe('cloudfunctions/listProfiles', () => {
     expect(combo.list).toHaveLength(0); // 默认职业互联网/IT → 交集为空
   });
 
-  test('故事类型筛选 storyType：展开为类型内话题集合；未知值忽略', async () => {
+  test('已移除的故事类型入参忽略；话题未知值忽略 → 全部返回', async () => {
     const db = createMockDb({
       profiles: {
         p1: profile('p1', 'o-1', '2026-08-01T00:00:00Z', { stories: [{ topic: '我的爱好', audioFileID: 'cloud://1.mp3' }] }),
@@ -350,15 +362,14 @@ describe('cloudfunctions/listProfiles', () => {
         p3: profile('p3', 'o-3', '2026-08-02T00:00:00Z', { stories: [{ topic: '我的周末', audioFileID: 'cloud://3.mp3' }] }),
       },
     });
-    // 『兴趣爱好』类 = 我的爱好/一次难忘的旅行/理想的约会
+    // 故事类型（人造分组）已从筛选面板与云端移除，旧入参不再过滤
     const res = await listProfilesByOpenid('o-viewer', { storyType: '兴趣爱好' }, 1, 10, db);
-    expect(res.list.map((x) => x._id)).toEqual(['p2', 'p1']);
-    // 未知类型忽略 → 全部返回（createdAt 倒序）
+    expect(res.list.map((x) => x._id)).toEqual(['p2', 'p3', 'p1']);
     const unknown = await listProfilesByOpenid('o-viewer', { storyType: '不存在' }, 1, 10, db);
     expect(unknown.list.map((x) => x._id)).toEqual(['p2', 'p3', 'p1']);
-    // 未知话题忽略
+    // 未知话题忽略 → 全部返回（createdAt 倒序）
     const unknownTopic = await listProfilesByOpenid('o-viewer', { storyTopic: '不存在' }, 1, 10, db);
-    expect(unknownTopic.list).toHaveLength(3);
+    expect(unknownTopic.list.map((x) => x._id)).toEqual(['p2', 'p3', 'p1']);
   });
 
   test('候选超过单批 1000 时不截断：分批取全量后排序分页（最旧嘉宾仍可见）', async () => {
@@ -553,7 +564,7 @@ describe('cloudfunctions/listProfiles', () => {
     expect(emptyArrays.list).toHaveLength(4);
   });
 
-  test('全维度组合筛选取交集（性别+年龄+身高+四组多选+故事话题/类型）', async () => {
+  test('全维度组合筛选取交集（性别+年龄+身高+四组多选+故事话题）', async () => {
     const matching = (id, openid, createdAt, overrides) => {
       const o = overrides || {};
       return customProfile(id, openid, createdAt, {
@@ -581,13 +592,13 @@ describe('cloudfunctions/listProfiles', () => {
     const filter = {
       ageMin: 30, ageMax: 30, heightMin: 165, heightMax: 165,
       educations: ['硕士'], emotionalStatuses: ['离异'], cities: ['上海市 上海市'], jobs: ['金融'],
-      storyTopic: '我的周末', storyType: '生活日常',
+      storyTopic: '我的周末',
     };
     const res = await listProfilesByOpenid('o-viewer', filter, 1, 10, db);
     expect(res.list.map((x) => x._id)).toEqual(['pTarget']);
   });
 
-  test('故事话题与故事类型同时选：须同时命中两个条件；空/未知值忽略', async () => {
+  test('故事话题空值与剩余故事类型入参均忽略，不产生额外交集', async () => {
     const db = createMockDb({
       profiles: {
         both: profile('both', 'o-both', '2026-08-01T00:00:00Z', {
@@ -598,14 +609,14 @@ describe('cloudfunctions/listProfiles', () => {
         }),
       },
     });
-    const bothMatch = await listProfilesByOpenid('o-viewer', {
-      storyTopic: '我的周末', storyType: '兴趣爱好',
-    }, 1, 10, db);
-    expect(bothMatch.list.map((x) => x._id)).toEqual(['both']);
     const ignored = await listProfilesByOpenid('o-viewer', {
       storyTopic: '', storyType: '',
     }, 1, 10, db);
     expect(ignored.list.map((x) => x._id)).toEqual(['onlyTopic', 'both']);
+    const legacy = await listProfilesByOpenid('o-viewer', {
+      storyTopic: '我的周末', storyType: '兴趣爱好',
+    }, 1, 10, db);
+    expect(legacy.list.map((x) => x._id)).toEqual(['onlyTopic', 'both']);
   });
 
   test('筛选后分页：hasMore 按过滤后候选计算，跨页不重不漏', async () => {

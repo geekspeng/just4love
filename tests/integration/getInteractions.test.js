@@ -87,4 +87,15 @@ describe('cloudfunctions/getInteractions', () => {
     const again = await getInteractionsByOpenid('o-me', 'passed', db);
     expect(again.list).toHaveLength(0);
   });
+
+  test('强制隐藏的嘉宾不出现在互动列表（view/like/liked 均剔除）', async () => {
+    const db = seed();
+    await db.collection('profiles').doc('pA').update({ data: { forceHidden: true } });
+    const view = await getInteractionsByOpenid('o-me', 'view', db);
+    expect(view.list).toEqual([]);
+    const like = await getInteractionsByOpenid('o-me', 'like', db);
+    expect(like.list.map((x) => x.profileId)).not.toContain('pA');
+    const liked = await getInteractionsByOpenid('o-me', 'liked', db);
+    expect(liked.list).toEqual([]);
+  });
 });

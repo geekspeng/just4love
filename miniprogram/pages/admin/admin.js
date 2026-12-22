@@ -129,6 +129,30 @@ Page({
     this.loadReports();
   },
 
+  // 被举报人申诉 / 复核后手动恢复展示（复用嘉宾管理的 forceHidden=false）
+  onRestoreReport(e) {
+    const { id } = e.currentTarget.dataset;
+    const that = this;
+    wx.showModal({
+      title: '恢复资料展示',
+      content: '恢复后该嘉宾会重新出现在遇见列表，详情直链也可访问。确定恢复吗？',
+      confirmColor: '#B05248',
+      success: async (m) => {
+        if (m.confirm) await that.doRestoreReport(id);
+      },
+    });
+  },
+
+  async doRestoreReport(id) {
+    const res = await callFunction('admin', { action: 'setProfileFlags', profileId: id, forceHidden: false });
+    if (!res || res.error) {
+      wx.showToast({ title: '操作失败', icon: 'none' });
+      return;
+    }
+    wx.showToast({ title: '已恢复展示', icon: 'none' });
+    this.loadReports();
+  },
+
   // ---- 嘉宾管理 ----
 
   async loadGuests() {

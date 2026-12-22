@@ -104,18 +104,32 @@ describe('pages/profile-preview', () => {
   beforeAll(() => {
     [page] = capturePages(['../../miniprogram/pages/profile-preview/profile-preview.js']);
   });
+  beforeEach(() => {
+    global.wx = { showToast: jest.fn() };
+  });
 
-  test('优先展示云端资料，认证标记仅 verified', async () => {
-    ensureLogin.mockResolvedValueOnce({ role: 'verified', userId: 'u1' });
-    callFunction.mockResolvedValueOnce({ profile: { userId: 'u1', basic: { nickname: '阿甲' } } });
+  test('优先展示云端资料，实名标记与详情页同口径（verified/admin）', async () => {
+    ensureLogin.mockResolvedValueOnce({ role: 'normal', userId: 'u1' });
+    callFunction.mockResolvedValueOnce({
+      user: { role: 'verified' },
+      profile: { userId: 'u1', basic: { nickname: '阿甲' } },
+    });
     const ctx = bindConfig(page);
     await page.onLoad.call(ctx);
     expect(ctx.data.profile.basic.nickname).toBe('阿甲');
     expect(ctx.data.verified).toBe(true);
   });
 
-  test('云端失败时用空模板兜底，admin 不算 verified', async () => {
+  test('云端未返回 user 时回退本地缓存角色：admin 同样显示已实名', async () => {
     ensureLogin.mockResolvedValueOnce({ role: 'admin', userId: 'u2', nickname: '管理员' });
+    callFunction.mockResolvedValueOnce({ profile: { userId: 'u2' } });
+    const ctx = bindConfig(page);
+    await page.onLoad.call(ctx);
+    expect(ctx.data.verified).toBe(true);
+  });
+
+  test('云端失败时用空模板兜底，普通用户不显示实名', async () => {
+    ensureLogin.mockResolvedValueOnce({ role: 'normal', userId: 'u2', nickname: '普通用户' });
     callFunction.mockResolvedValueOnce({ error: 'internal error' });
     const ctx = bindConfig(page);
     await page.onLoad.call(ctx);
@@ -130,6 +144,15 @@ describe('pages/profile-preview', () => {
     await page.onLoad.call(ctx);
     expect(ctx.data.profile).toBeTruthy();
     expect(ctx.data.verified).toBe(false);
+  });
+
+  test('预览态点击申请查看：提示这是预览效果，不发起真实授权', () => {
+    const ctx = bindConfig(page);
+    page.onPreviewConsent.call(ctx);
+    expect(wx.showToast).toHaveBeenCalledWith({
+      title: '这是预览效果，他人可在详情页向你申请',
+      icon: 'none',
+    });
   });
 });
 

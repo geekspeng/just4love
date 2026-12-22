@@ -40,7 +40,9 @@ async function getInteractionsByOpenid(openid, type, db) {
   if (openids.length > 0) {
     const _ = db.command;
     const ps = await db.collection('profiles').where({ openid: _.in(openids), basicInit: true }).get();
-    for (const pf of ps.data) profileMap[pf.openid] = pf;
+    for (const pf of ps.data) {
+      if (pf.forceHidden !== true) profileMap[pf.openid] = pf; // 被举报强制隐藏者从互动列表剔除
+    }
     const us = await db.collection('users').where({ openid: _.in(openids) }).get();
     for (const u of us.data) roleMap[u.openid] = u.role;
   }

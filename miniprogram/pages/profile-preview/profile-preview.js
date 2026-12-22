@@ -12,10 +12,18 @@ Page({
   async onLoad() {
     const user = await ensureLogin();
     const res = await callFunction('getMyProfile');
-    // 云调用失败时用空模板兜底（E2E 无后端也可渲染）
+    // 实名口径与详情页一致：verified / admin 均展示「已实名」
+    const account = (res && res.user) || user;
+    const role = account && account.role;
     this.setData({
+      // 云调用失败时用空模板兜底（E2E 无后端也可渲染）
       profile: (res && res.profile) || createEmptyProfile(user),
-      verified: !!(user && user.role === 'verified'),
+      verified: role === 'verified' || role === 'admin',
     });
+  },
+
+  // 预览页只演示他人未授权视角；真实申请入口在详情页
+  onPreviewConsent() {
+    wx.showToast({ title: '这是预览效果，他人可在详情页向你申请', icon: 'none' });
   },
 });

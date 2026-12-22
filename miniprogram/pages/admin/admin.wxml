@@ -46,7 +46,7 @@
         <view class="admin__row">
           <view class="admin__who">
             <text class="admin__name">{{item.targetNickname || '已删资料'}}（{{item.targetGuestNo}}）</text>
-            <text class="text-secondary admin__sub">{{item.type}} · {{item.description}}</text>
+            <text class="text-secondary admin__sub">{{item.type}} · {{item.description}}{{item.targetForceHidden ? ' · 资料已隐藏' : ''}}</text>
           </view>
           <t-tag theme="{{item.statusTheme}}" variant="light" size="small">{{item.statusText}}</t-tag>
         </view>
@@ -60,6 +60,10 @@
                     bind:tap="onHandleReport">隐藏资料</t-button>
           <t-button size="small" variant="outline" custom-style="width:auto;min-width:0;" data-id="{{item._id}}" data-handle="ignore"
                     bind:tap="onHandleReport">忽略</t-button>
+        </view>
+        <view wx:if="{{item.status === 'resolved' && item.targetForceHidden}}" class="admin__actions">
+          <t-button size="small" variant="outline" custom-style="width:auto;min-width:0;" data-id="{{item.targetId}}"
+                    bind:tap="onRestoreReport">恢复展示</t-button>
         </view>
       </view>
       <t-empty wx:if="{{!loading && !reports.length}}" description="没有待处理的举报" />

@@ -109,6 +109,7 @@ describe('cloudfunctions/admin listVerifications / listGuests / listReports', ()
     expect(res.list).toHaveLength(1);
     expect(res.list[0]).toMatchObject({
       _id: 'r1', type: '诈骗行为', status: 'pending', targetNickname: '小乙', targetGuestNo: 'J0002',
+      targetForceHidden: false,
     });
     const done = await adminByOpenid('o-admin', { action: 'listReports', status: 'resolved' }, db);
     expect(done.list).toHaveLength(0);
@@ -136,6 +137,13 @@ describe('cloudfunctions/admin setProfileFlags / handleReport', () => {
     expect(r1.status).toBe('resolved');
     const pB = (await db.collection('profiles').doc('pB').get()).data;
     expect(pB.forceHidden).toBe(true);
+    const reports = await adminByOpenid('o-admin', { action: 'listReports' }, db);
+    expect(reports.list[0]).toMatchObject({ _id: 'r1', status: 'resolved', targetForceHidden: true });
+    // 用户申诉后可通过嘉宾管理恢复展示：forceHidden=false，举报记录保持已处置不回退
+    const restore = await adminByOpenid('o-admin', { action: 'setProfileFlags', profileId: 'pB', forceHidden: false }, db);
+    expect(restore).toEqual({ profileId: 'pB', listed: true, forceHidden: false });
+    const restoredReports = await adminByOpenid('o-admin', { action: 'listReports' }, db);
+    expect(restoredReports.list[0]).toMatchObject({ _id: 'r1', status: 'resolved', targetForceHidden: false });
     expect(await adminByOpenid('o-admin', { action: 'handleReport', reportId: 'r1', handle: 'ignore' }, db))
       .toEqual({ error: 'invalid state' }); // 已处理
     // 新举报 ignore

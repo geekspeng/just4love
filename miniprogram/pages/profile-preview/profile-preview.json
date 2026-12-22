@@ -1,6 +1,7 @@
 {
   "navigationBarTitleText": "我的资料卡",
   "usingComponents": {
-    "profile-card": "/components/profile-card/index"
+    "profile-card": "/components/profile-card/index",
+    "t-button": "tdesign-miniprogram/button/button"
   }
 }

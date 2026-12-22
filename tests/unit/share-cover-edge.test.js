@@ -93,6 +93,8 @@ describe('share-cover 文本与布局边界', () => {
     expect(data.nickname).toBe('未命名');
     expect(data.metaLine).toMatch(/岁/);
     expect(data.metaLine).toContain('男');
+    expect(data.metaLine).not.toContain('cm');
+    expect(data.metaLine).not.toContain('kg');
     expect(data.metaLine).not.toContain('杭州');
     expect(data.jobLine).toBe('');
     expect(data.tags).toEqual([]);

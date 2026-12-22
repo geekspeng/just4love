@@ -1,9 +1,16 @@
 <view class="container preview" wx:if="{{profile}}">
   <profile-card profile="{{profile}}" verified="{{verified}}" />
 
-  <!-- 他人视角：隐私字段不显示明文（P3 激活授权流） -->
-  <view class="card preview__privacy">
-    <text class="text-secondary">🔒 联系方式与资产信息：征求同意后可见</text>
+  <!-- 他人视角：与详情页未授权态一致，隐私字段不显示明文 -->
+  <view class="preview__privacy">
+    <view class="preview__consent-row">
+      <view class="preview__consent-info">
+        <text class="preview__consent-label text-secondary">隐私信息</text>
+        <text class="preview__consent-desc text-secondary">联系方式、资产信息与恋爱 DNA 分析结果</text>
+      </view>
+      <t-button custom-style="width:auto;min-width:0;" size="small" variant="outline" theme="primary"
+                bind:tap="onPreviewConsent">申请查看</t-button>
+    </view>
   </view>
 
   <view class="preview__tip text-secondary">以上为他人查看你资料卡时的效果</view>

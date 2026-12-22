@@ -123,12 +123,14 @@ async function listReports(db, status) {
   for (const r of rows.data) {
     let targetNickname = '';
     let targetGuestNo = '';
+    let targetForceHidden = false;
     try {
       const p = (await db.collection('profiles').doc(r.targetId).get()).data;
       targetNickname = (p.basic || {}).nickname || '';
       targetGuestNo = (p.basic || {}).guestNo || '';
+      targetForceHidden = !!p.forceHidden;
     } catch (e) { /* 资料已删则留空 */ }
-    list.push(Object.assign({}, r, { targetNickname, targetGuestNo }));
+    list.push(Object.assign({}, r, { targetNickname, targetGuestNo, targetForceHidden }));
   }
   return { list };
 }

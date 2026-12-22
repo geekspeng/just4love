@@ -12,11 +12,27 @@
   --td-tag-medium-font: 400 26rpx / 40rpx var(--td-font-family, PingFang SC, Microsoft YaHei, Arial Regular);
   --td-button-medium-font: 600 28rpx / 44rpx var(--td-font-family, PingFang SC, Microsoft YaHei, Arial Regular);
 }
+.fp__mask {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 25;
+  background: rgba(29, 33, 41, 0.35);
+}
 .fp__bar {
+  position: relative;
+  z-index: 30;
   display: flex;
   align-items: center;
   height: 96rpx;
   gap: 12rpx;
+  margin: 0 -28rpx;
+  padding: 0 28rpx;
+  border-radius: var(--radius-card, 28rpx);
+  background: #ffffff;
+  box-sizing: border-box;
 }
 .fp__bar-icon {
   width: 56rpx;
@@ -51,13 +67,16 @@
 .fp--open {
   border-radius: var(--radius-card, 28rpx) var(--radius-card, 28rpx) 0 0;
 }
+.fp--open .fp__bar {
+  border-radius: var(--radius-card, 28rpx) var(--radius-card, 28rpx) 0 0;
+}
 /* 下拉浮层：绝对定位以覆盖列表（不占据页面流高度），内部滚动 + 底部操作栏 */
 .fp__dropdown {
   position: absolute;
   top: 100%;
   left: 0;
   right: 0;
-  z-index: 30;
+  z-index: 31;
   display: flex;
   flex-direction: column;
   max-height: 70vh;

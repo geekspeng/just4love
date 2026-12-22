@@ -1,11 +1,14 @@
 <view wx:if="{{compact}}" class="pc pc--compact" bindtap="onTap">
+  <view wx:if="{{liked}}" class="pcc__liked-corner" aria-role="text" aria-label="已心动">
+    <text class="pcc__liked-heart">♥</text>
+    <text class="pcc__liked-text">已心动</text>
+  </view>
   <view class="pcc__top">
     <image class="pcc__avatar" src="{{profile.basic.avatarThumbFileID || profile.basic.avatarFileID}}" mode="aspectFill" />
     <view class="pcc__main">
       <view class="pcc__title-row">
         <text class="pcc__name">{{compactView.nickname}}</text>
         <text wx:if="{{verified}}" class="pcc__badge pcc__badge--verify">已实名</text>
-        <text wx:if="{{liked}}" class="pcc__badge pcc__badge--liked">已心动</text>
         <text wx:if="{{matchScore !== null}}" class="pcc__badge pcc__badge--match">匹配度 {{matchScore}}%</text>
       </view>
       <view wx:if="{{compactView.metaLine}}" class="pcc__meta">{{compactView.metaLine}}</view>

@@ -1,11 +1,32 @@
+/* profile-preview —— 与详情页未授权态保持一致的隐私信息授权行 */
 .preview__privacy {
   margin-top: 24rpx;
-  padding: 24rpx;
+}
+.preview__consent-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18rpx 24rpx;
+  background: #ffffff;
+  border-radius: 20rpx;
+  margin-top: 12rpx;
+  box-shadow: 0 4rpx 16rpx rgba(29, 33, 41, 0.04);
+}
+.preview__consent-info {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  margin-right: 16rpx;
+}
+.preview__consent-label {
   font-size: 26rpx;
-  text-align: center;
-  background: #FCF8F6;
-  border-radius: 24rpx;
-  border: 1rpx solid #F3DDD8;
+  color: var(--color-text-primary);
+}
+.preview__consent-desc {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  line-height: 1.4;
 }
 .preview__tip {
   text-align: center;

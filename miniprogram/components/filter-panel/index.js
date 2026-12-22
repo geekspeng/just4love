@@ -1,15 +1,18 @@
 // components/filter-panel/index.js —— 遇见列表筛选面板（纯 UI，状态自持）
-// TDesign 化（2026-08-19）：多选 t-check-tag、已选城市 t-tag closable、区间/故事话题与类型/省市走共享
+// TDesign 化（2026-08-19）：多选 t-check-tag、已选城市 t-tag closable、区间/故事话题/省市走共享
 // t-picker 弹层（复刻 profile-edit 的 pickerVisible + 动态 options 模式）。
 // 选中态在 JS 侧预计算 chipGroups（WXML 表达式不支持方法调用）；
 // 「应用」时 triggerEvent('change', { filter })，重置时 emit { filter: {} }。
-const { EDUCATIONS, EMOTIONAL_STATUS, JOBS, STORY_TOPICS, STORY_TYPES } = require('../../utils/options.js');
+const { EDUCATIONS, EMOTIONAL_STATUS, JOBS, STORY_TOPICS } = require('../../utils/options.js');
 const { PROVINCES, CITY_MAP } = require('../../utils/region-data.js');
 
 const UNLIMITED = '不限';
-// t-picker-item 选项：{label, value}
-const AGE_OPTIONS = Array.from({ length: 53 }, (_, i) => ({ label: 18 + i + '岁', value: 18 + i })); // 18-70
-const HEIGHT_OPTIONS = Array.from({ length: 36 }, (_, i) => ({ label: 140 + i * 2 + 'cm', value: 140 + i * 2 })); // 140-210 步进 2
+// t-picker-item 选项：{label, value}；区间首项「不限」可清除已选范围
+const UNLIMITED_OPTION = { label: UNLIMITED, value: UNLIMITED };
+const AGE_OPTIONS = [UNLIMITED_OPTION]
+  .concat(Array.from({ length: 53 }, (_, i) => ({ label: 18 + i + '岁', value: 18 + i }))); // 不限 + 18-70
+const HEIGHT_OPTIONS = [UNLIMITED_OPTION]
+  .concat(Array.from({ length: 36 }, (_, i) => ({ label: 140 + i * 2 + 'cm', value: 140 + i * 2 }))); // 不限 + 140-210 步进 2
 // 共享单列 t-picker 的区间字段配置（field → 标题/选项/写回 data 键）
 const RANGE_DEFS = {
   ageMin: { title: '年龄下限', options: AGE_OPTIONS, key: 'selAgeMin' },
@@ -17,15 +20,12 @@ const RANGE_DEFS = {
   heightMin: { title: '身高下限', options: HEIGHT_OPTIONS, key: 'selHeightMin' },
   heightMax: { title: '身高上限', options: HEIGHT_OPTIONS, key: 'selHeightMax' },
 };
-// 故事筛选选项（首项「不限」value='' 可清空）
+// 故事话题选项（首项「不限」value='' 可清空）
 const STORY_TOPIC_OPTIONS = [{ label: UNLIMITED, value: '' }]
   .concat(STORY_TOPICS.map((t) => ({ label: t, value: t })));
-const STORY_TYPE_OPTIONS = [{ label: UNLIMITED, value: '' }]
-  .concat(Object.keys(STORY_TYPES).map((t) => ({ label: t, value: t })));
 // 合并进共享单列 t-picker 配置（onTapRange 按 field 取定义）
 const PICKER_DEFS = Object.assign({}, RANGE_DEFS, {
   storyTopic: { title: '故事话题', options: STORY_TOPIC_OPTIONS, key: 'selStoryTopic' },
-  storyType: { title: '故事类型', options: STORY_TYPE_OPTIONS, key: 'selStoryType' },
 });
 // 多选组定义：data 键 → 选项池（顺序即渲染顺序）
 const GROUP_DEFS = [
@@ -41,9 +41,9 @@ Component({
     selAgeMin: UNLIMITED, selAgeMax: UNLIMITED,
     selHeightMin: UNLIMITED, selHeightMax: UNLIMITED,
     selEducations: [], selEmotionalStatuses: [], selJobs: [], selCities: [],
-    selStoryTopic: '', selStoryType: '',
+    selStoryTopic: '',
     chipGroups: [],
-    // 共享单列 t-picker（区间四路 + 故事话题/类型，RANGE_DEFS/PICKER_DEFS 驱动）
+    // 共享单列 t-picker（区间四路 + 故事话题，RANGE_DEFS/PICKER_DEFS 驱动）
     pickerVisible: false, pickerField: '', pickerTitle: '', pickerOptions: [], pickerValue: [],
     // 省市双列联动 t-picker
     regionVisible: false, regionCities: [], regionValue: [],
@@ -59,6 +59,13 @@ Component({
     onToggle() {
       this.setData({ expanded: !this.data.expanded });
     },
+
+    // 点击全屏遮蔽层：只收起面板，不触发筛选变更（未应用的临时选择保留）
+    onMaskTap() {
+      this.setData({ expanded: false });
+    },
+    // 遮罩上捕获滑动，阻止列表在筛选展开时跟随滚动
+    onMaskTouchMove() {},
 
     // 选中数组 → chipGroups 展示模型（on 态随选择变化重算）
     refreshChips() {
@@ -81,7 +88,7 @@ Component({
       this.refreshChips();
     },
 
-    // 区间/故事触发行 → 打开共享 t-picker（当前值回显，未选过则空）
+    // 区间/故事话题触发行 → 打开共享 t-picker（当前值回显，未选过则空）
     onTapRange(e) {
       const { field } = e.currentTarget.dataset;
       const def = PICKER_DEFS[field];
@@ -170,7 +177,6 @@ Component({
       if (this.data.selJobs.length) f.jobs = this.data.selJobs;
       if (this.data.selCities.length) f.cities = this.data.selCities;
       if (this.data.selStoryTopic) f.storyTopic = this.data.selStoryTopic;
-      if (this.data.selStoryType) f.storyType = this.data.selStoryType;
       return f;
     },
 
@@ -184,8 +190,9 @@ Component({
         selAgeMin: UNLIMITED, selAgeMax: UNLIMITED,
         selHeightMin: UNLIMITED, selHeightMax: UNLIMITED,
         selEducations: [], selEmotionalStatuses: [], selJobs: [], selCities: [],
-        selStoryTopic: '', selStoryType: '',
+        selStoryTopic: '',
         pickerVisible: false, regionVisible: false,
+        expanded: false, // 重置后一并收起面板与遮蔽层
       });
       this.refreshChips();
       this.triggerEvent('change', { filter: {} });

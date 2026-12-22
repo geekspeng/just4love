@@ -1,4 +1,6 @@
 <view class="fp {{expanded ? 'fp--open' : ''}}">
+  <!-- 全屏遮蔽层：拦住列表卡片点击，点击空白处收起筛选 -->
+  <view wx:if="{{expanded}}" class="fp__mask" catchtap="onMaskTap" catchtouchmove="onMaskTouchMove"></view>
   <view class="fp__bar" bindtap="onToggle">
     <view class="fp__bar-icon"><t-icon name="filter" size="32rpx" /></view>
     <text class="fp__bar-title">筛选</text>
@@ -66,18 +68,11 @@
         </view>
       </view>
 
-      <!-- 故事匹配：话题 / 类型单选（复用共享单列 t-picker） -->
+      <!-- 故事话题：单选（复用共享单列 t-picker） -->
       <view class="fp__group">
         <text class="fp__label">故事话题</text>
         <view class="fp__range">
           <view class="fp__picker" bindtap="onTapRange" data-field="storyTopic">{{selStoryTopic || '不限'}}</view>
-        </view>
-      </view>
-
-      <view class="fp__group">
-        <text class="fp__label">故事类型</text>
-        <view class="fp__range">
-          <view class="fp__picker" bindtap="onTapRange" data-field="storyType">{{selStoryType || '不限'}}</view>
         </view>
       </view>
     </view>

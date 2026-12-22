@@ -61,6 +61,8 @@ const PROFILE = {
     education: '本科',
     job: '产品经理',
     school: '浙江大学',
+    height: 165,
+    weight: 50,
   },
   tags: {
     hobby: ['摄影', '徒步', '阅读'],
@@ -84,6 +86,8 @@ describe('utils/share-cover', () => {
     expect(data.verifiedText).toBe('已实名');
     expect(data.metaLine).toMatch(/岁/);
     expect(data.metaLine).toContain('女');
+    expect(data.metaLine).toContain('165cm');
+    expect(data.metaLine).toContain('50kg');
     expect(data.metaLine).toContain('杭州');
     expect(data.metaLine).toContain('本科');
     expect(data.jobLine).toBe('产品经理 · 浙江大学');
