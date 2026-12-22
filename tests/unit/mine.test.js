@@ -29,7 +29,7 @@ describe('pages/mine', () => {
     getCachedUser.mockReturnValueOnce(cached);
     ensureLogin.mockReturnValueOnce(loginPromise);
     callFunction.mockResolvedValueOnce({
-      profile: { basic: { nickname: '小鱼', signature: '认真生活', avatarFileID: 'cloud://a' } },
+      profile: { basic: { nickname: '小鱼', signature: '认真生活', avatarFileID: 'cloud://a', avatarThumbFileID: 'cloud://thumb', avatarThumbFileID: 'cloud://thumb' } },
     });
     const ctx = bindConfig(page);
     const p = page.onShow.call(ctx);
@@ -42,7 +42,7 @@ describe('pages/mine', () => {
     expect(ctx.data.menuGroups[2].menus.map((m) => m.id)).toEqual(['verify', 'group', 'admin']);
     expect(ctx.data.menus.some((m) => m.id === 'admin')).toBe(true);
     expect(ctx.data.profileSummary).toEqual({
-      nickname: '小鱼', signature: '认真生活', avatarFileID: 'cloud://a',
+      nickname: '小鱼', signature: '认真生活', avatarFileID: 'cloud://a', avatarThumbFileID: 'cloud://thumb',
     });
   });
 
@@ -53,7 +53,7 @@ describe('pages/mine', () => {
     const ctx = bindConfig(page);
     await page.onShow.call(ctx);
     expect(ctx.data.user).toBeNull();
-    expect(ctx.data.profileSummary).toEqual({ nickname: '', signature: '', avatarFileID: '' });
+    expect(ctx.data.profileSummary).toEqual({ nickname: '', signature: '', avatarFileID: '', avatarThumbFileID: '' });
 
     getCachedUser.mockReturnValueOnce(null);
     ensureLogin.mockResolvedValueOnce(null);
@@ -113,5 +113,12 @@ describe('pages/mine', () => {
     }
     page.onTapMenu.call(ctx, { currentTarget: { dataset: { id: 'coming-soon' } } });
     expect(wx.showToast).toHaveBeenLastCalledWith({ title: '即将上线', icon: 'none' });
+  });
+
+  test('「我的」头像优先用缩略图，旧数据回退原图', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const wxml = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/pages/mine/mine.wxml'), 'utf8');
+    expect(wxml).toMatch(/profileSummary\.avatarThumbFileID \|\| profileSummary\.avatarFileID/);
   });
 });

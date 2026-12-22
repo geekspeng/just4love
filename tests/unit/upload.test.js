@@ -1,9 +1,12 @@
 // tests/unit/upload.test.js —— 云存储直传封装
-const { uploadFile, uploadImage, uploadAudio } = require('../../miniprogram/utils/upload.js');
+const { uploadFile, uploadImage, uploadImageWithThumb, uploadAudio } = require('../../miniprogram/utils/upload.js');
 
 describe('utils/upload', () => {
   beforeEach(() => {
     wx.cloud.uploadFile.mockReset();
+    wx.compressImage = jest.fn((opts) => opts.success({
+      tempFilePath: opts.src.replace(/(\.\w+)?$/, '-' + opts.compressedWidth + '.jpg'),
+    }));
   });
 
   test('uploadFile 成功返回 fileID', async () => {
@@ -60,5 +63,67 @@ describe('utils/upload', () => {
     expect(jpg).toMatch(/\.jpeg$/);
     const longName = await uploadImage('img', 'wxfile://tmp/very-long-file-name.png');
     expect(longName).toMatch(/\.png$/);
+  });
+
+  test('uploadImageWithThumb 生成展示图与缩略图并分别上传', async () => {
+    wx.cloud.uploadFile.mockImplementation(({ cloudPath, filePath }) => Promise.resolve({ fileID: 'cloud://' + cloudPath + '|' + filePath }));
+    const res = await uploadImageWithThumb('album/u1', 'wxfile://tmp/a.jpg');
+    expect(wx.compressImage).toHaveBeenCalledTimes(2);
+    expect(wx.compressImage.mock.calls[0][0]).toMatchObject({ src: 'wxfile://tmp/a.jpg', compressedWidth: 1080, quality: 80 });
+    expect(wx.compressImage.mock.calls[1][0]).toMatchObject({ src: 'wxfile://tmp/a.jpg', compressedWidth: 360, quality: 60 });
+    expect(res.fileID).toMatch(/^cloud:\/\/album\/u1\/.+\.jpg\|wxfile:\/\/tmp\/a-1080\.jpg$/);
+    expect(res.thumbFileID).toMatch(/^cloud:\/\/album\/u1\/.+\.jpg\|wxfile:\/\/tmp\/a-360\.jpg$/);
+    expect(res.thumbFileID).not.toBe(res.fileID);
+  });
+
+  test('缩略图上传失败时回退到展示图，展示图上传失败返回 null', async () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    wx.cloud.uploadFile
+      .mockImplementationOnce(({ cloudPath }) => Promise.resolve({ fileID: 'cloud://' + cloudPath }))
+      .mockRejectedValueOnce(new Error('thumb fail'));
+    const fallback = await uploadImageWithThumb('album/u1', 'wxfile://tmp/a.jpg');
+    expect(fallback.thumbFileID).toBe(fallback.fileID);
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+
+    wx.cloud.uploadFile.mockReset();
+    wx.cloud.uploadFile
+      .mockRejectedValueOnce(new Error('main fail'))
+      .mockImplementationOnce(({ cloudPath }) => Promise.resolve({ fileID: 'cloud://' + cloudPath }));
+    expect(await uploadImageWithThumb('album/u1', 'wxfile://tmp/a.jpg')).toBeNull();
+    expect(errorSpy).toHaveBeenCalledTimes(2);
+    errorSpy.mockRestore();
+  });
+
+  test('compressImage 不可用或失败时使用原图上传', async () => {
+    wx.cloud.uploadFile.mockImplementation(({ cloudPath, filePath }) => Promise.resolve({ fileID: 'cloud://' + cloudPath + '|' + filePath }));
+    const originalCompress = wx.compressImage;
+    delete wx.compressImage;
+    const noApi = await uploadImageWithThumb('album/u1', 'wxfile://tmp/a.jpg');
+    expect(noApi.fileID).toMatch(/\|wxfile:\/\/tmp\/a\.jpg$/);
+    expect(noApi.thumbFileID).toMatch(/\|wxfile:\/\/tmp\/a\.jpg$/);
+
+    wx.compressImage = (opts) => opts.fail(new Error('fail'));
+    const failed = await uploadImageWithThumb('album/u1', 'wxfile://tmp/a.jpg');
+    expect(failed.fileID).toMatch(/\|wxfile:\/\/tmp\/a\.jpg$/);
+
+    wx.compressImage = (opts) => opts.success({});
+    const empty = await uploadImageWithThumb('album/u1', 'wxfile://tmp/a.jpg');
+    expect(empty.fileID).toMatch(/\|wxfile:\/\/tmp\/a\.jpg$/);
+
+    wx.compressImage = () => { throw new Error('sync'); };
+    const thrown = await uploadImageWithThumb('album/u1', 'wxfile://tmp/a.jpg');
+    expect(thrown.fileID).toMatch(/\|wxfile:\/\/tmp\/a\.jpg$/);
+
+    wx.compressImage = originalCompress;
+  });
+
+  test('uploadImageWithThumb 在 wx 不可用时返回 null', async () => {
+    const original = global.wx;
+    try {
+      delete global.wx;
+      expect(await uploadImageWithThumb('album/u1', 'wxfile://tmp/a.jpg')).toBeNull();
+    } finally {
+      global.wx = original;
+    }
   });
 });

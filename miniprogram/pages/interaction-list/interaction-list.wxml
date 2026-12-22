@@ -1,35 +1,42 @@
 <view class="container ilist">
+  <view wx:if="{{removable}}" class="ilist__hint text-secondary">向左滑动条目可移除</view>
   <view class="message__list">
-    <view
+    <t-swipe-cell
       wx:for="{{list}}"
       wx:key="profileId"
-      class="message__item card"
-      data-id="{{item.profileId}}"
-      bindtap="onTapItem"
+      class="ilist__swipe"
+      disabled="{{!removable}}"
     >
-      <t-avatar class="message__avatar" image="{{item.avatarFileID}}" shape="circle" size="88rpx" />
-      <view class="message__body">
-        <view class="message__name">
-          {{item.nickname || item.guestNo}}
-          <text class="text-secondary ilist__no">{{item.guestNo}}</text>
-          <text wx:if="{{item.verified}}" class="ilist__verified text-primary">· 已实名</text>
+      <view
+        class="message__item card"
+        data-id="{{item.profileId}}"
+        bindtap="onTapItem"
+      >
+        <t-avatar class="message__avatar" image="{{item.avatarThumbFileID || item.avatarFileID}}" shape="circle" size="88rpx" />
+        <view class="message__body">
+          <view class="message__name">
+            {{item.nickname || item.guestNo}}
+            <text class="text-secondary ilist__no">{{item.guestNo}}</text>
+            <text wx:if="{{item.verified}}" class="ilist__verified text-primary">· 已实名</text>
+          </view>
+          <view class="text-secondary ilist__sub">
+            {{item.subtitle}}
+          </view>
         </view>
-        <view class="text-secondary ilist__sub">
-          {{item.subtitle}}
+        <view class="ilist__right">
+          <t-tag wx:if="{{item.showMatch}}" theme="primary" variant="light" size="small">已匹配</t-tag>
         </view>
       </view>
-      <view class="ilist__right">
-        <t-tag wx:if="{{item.showMatch}}" theme="primary" variant="light" size="small">已匹配</t-tag>
-        <view
-          wx:if="{{removable}}"
-          class="ilist__remove {{removingId === item.profileId ? 'ilist__remove--busy' : ''}}"
-          catchtap="onTapRemove"
-          data-id="{{item.profileId}}"
-          aria-role="button"
-          aria-label="移除这位嘉宾"
-        >{{removingId === item.profileId ? '移除中' : '移除'}}</view>
-      </view>
-    </view>
+      <view
+        wx:if="{{removable}}"
+        slot="right"
+        class="ilist__swipe-action {{removingId === item.profileId ? 'ilist__swipe-action--busy' : ''}}"
+        data-id="{{item.profileId}}"
+        catchtap="onTapRemove"
+        aria-role="button"
+        aria-label="移除这位嘉宾"
+      >{{removingId === item.profileId ? '移除中' : '移除'}}</view>
+    </t-swipe-cell>
   </view>
   <t-empty wx:if="{{!loading && !list.length}}" class="message__empty"
            description="{{emptyDesc}}" />

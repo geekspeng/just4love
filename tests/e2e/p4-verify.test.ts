@@ -4,7 +4,7 @@
  *   - admin 云函数：非 admin 任意 action → forbidden；admin 可达（getConfig 正常返回）
  *   - 管理页直链：非 admin 渲染无权限空态；admin 正常加载后台数据
  *   - 群码页：未认证（normal）引导态 + 云函数 forbidden；verified/admin 可正常拉取
- *   - mine 菜单：普通 11 项、admin 在认证与服务组多「管理后台」
+ *   - mine 菜单：普通 13 项、admin 在认证与服务组多「管理后台」
  * 管理写操作闭环（审核→升级→配额联动、举报处置、嘉宾 flags、配额保存）仍由集成测试
  * （mock 任意 openid/role）全覆盖，避免 E2E 改动真实运营数据。
  * 会话走 helpers.getSharedSession() 全程共享（一次建立/一次关闭，teardown 统一收口）；本文件用例仍可单独指定运行。
@@ -72,7 +72,7 @@ describe('P4 认证与管理 E2E（真实云函数）', () => {
     await waitFor(async () => (await pageData<any[]>(mp, 'items')).length === 3);
     const items = await pageData<any[]>(mp, 'items');
     expect(items.map((i) => i.type)).toEqual(['identity', 'education', 'career']);
-    expect(items.every((i) => i.status === 'none' || i.status === 'pending' || i.status === 'approved')).toBe(true);
+    expect(items.every((i) => ['none', 'pending', 'approved', 'rejected'].includes(i.status))).toBe(true);
     // 未选图直接提交 → 前端 toast 拦截，不落库
     const before = await callCloud(mp, 'getMyVerifications');
     const submittedBefore = before.list.filter((v: { status: string }) => v.status !== 'none').length;

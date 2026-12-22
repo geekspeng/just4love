@@ -213,4 +213,23 @@ describe('pages/interaction-list', () => {
     expect(ctx.data.list).toEqual([]);
     expect(callFunction).toHaveBeenCalledTimes(1);
   });
+
+  test('可移除列表使用左滑露出移除操作，右滑留给系统返回；非可移除类型禁用滑动', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const root = path.resolve(__dirname, '../../miniprogram/pages/interaction-list');
+    const wxml = fs.readFileSync(root + '/interaction-list.wxml', 'utf8');
+    const wxss = fs.readFileSync(root + '/interaction-list.wxss', 'utf8');
+    const json = JSON.parse(fs.readFileSync(root + '/interaction-list.json', 'utf8'));
+    expect(json.usingComponents['t-swipe-cell']).toBe('tdesign-miniprogram/swipe-cell/swipe-cell');
+    expect(wxml).toMatch(/<t-swipe-cell[\s\S]*disabled="\{\{!removable\}\}"/);
+    expect(wxml).toMatch(/slot="right"/);
+    expect(wxml).toMatch(/class="ilist__swipe-action[^"]*"[\s\S]*data-id="\{\{item\.profileId\}\}"[\s\S]*catchtap="onTapRemove"/);
+    expect(wxml).not.toContain('ilist__remove');
+    expect(wxml).toContain('向左滑动条目可移除');
+    expect(wxml).toMatch(/image="\{\{item\.avatarThumbFileID \|\| item\.avatarFileID\}\}"/);
+    expect(wxss).toMatch(/\.ilist__swipe\s*\{[^}]*display:\s*block;/);
+    expect(wxss).toMatch(/\.ilist__swipe-action\s*\{[^}]*height:\s*100%;/);
+    expect(wxss).toMatch(/\.ilist__swipe-action\s*\{[^}]*background:/);
+  });
 });

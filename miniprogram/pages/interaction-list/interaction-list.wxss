@@ -5,11 +5,24 @@
   flex-direction: column;
   gap: 16rpx;
 }
+.ilist__hint {
+  font-size: 24rpx;
+  text-align: center;
+  margin-bottom: 16rpx;
+}
+.ilist__swipe {
+  display: block;
+  border-radius: 24rpx;
+  overflow: hidden;
+}
 .message__item {
   display: flex;
   align-items: center;
+  width: 100%;
+  box-sizing: border-box;
   padding: 24rpx;
   border-radius: 24rpx;
+  background: #fff;
 }
 .message__avatar {
   width: 88rpx;
@@ -46,17 +59,18 @@
   margin-left: 16rpx;
   flex-shrink: 0;
 }
-.ilist__remove {
-  font-size: 22rpx;
-  line-height: 1;
-  padding: 10rpx 20rpx;
-  border-radius: 999rpx;
-  color: var(--color-text-secondary, #7a828f);
-  background: #F5F6F7;
-  border: 1rpx solid rgba(29, 33, 41, 0.08);
+.ilist__swipe-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 140rpx;
+  height: 100%;
+  font-size: 26rpx;
+  color: #fff;
+  background: var(--color-primary-dark, #934036);
 }
-.ilist__remove--busy {
-  opacity: 0.5;
+.ilist__swipe-action--busy {
+  opacity: 0.6;
 }
 .ilist__sub {
   font-size: 24rpx;

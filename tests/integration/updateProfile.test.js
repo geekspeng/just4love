@@ -286,4 +286,25 @@ describe('updateProfile 边界校验', () => {
         .toBe('invalid tags.hobby');
     }
   });
+
+  test('basic.avatarThumbFileID 保存；album.thumbFileID 可选保存、非法拒绝并剔除未知键', async () => {
+    const db = createMockDb();
+    await loginWithOpenid('openid-a', db);
+    const basic = await updateProfileByOpenid('openid-a', {
+      basic: { ...INIT_PATCH.basic, avatarFileID: 'cloud://a.jpg', avatarThumbFileID: 'cloud://a-thumb.jpg' },
+    }, db);
+    expect(basic.error).toBeUndefined();
+    expect(basic.profile.basic.avatarThumbFileID).toBe('cloud://a-thumb.jpg');
+
+    const bad = await updateProfileByOpenid('openid-a', {
+      album: [{ category: '日常生活', fileID: 'f1', thumbFileID: '' }],
+    }, db);
+    expect(bad.error).toBe('invalid album item');
+
+    const ok = await updateProfileByOpenid('openid-a', {
+      album: [{ category: '日常生活', fileID: 'f1', thumbFileID: 't1', extra: 'drop' }],
+    }, db);
+    expect(ok.error).toBeUndefined();
+    expect(ok.profile.album).toEqual([{ category: '日常生活', fileID: 'f1', thumbFileID: 't1' }]);
+  });
 });

@@ -68,6 +68,7 @@ async function getInteractionsByOpenid(openid, type, db) {
         profileId: profileMap[r.openid]._id,
         nickname: b.nickname || '',
         avatarFileID: b.avatarFileID || '',
+        avatarThumbFileID: b.avatarThumbFileID || '',
         guestNo: b.guestNo || '',
         verified: VERIFIED_ROLES.indexOf(roleMap[r.openid]) >= 0,
         matched: (type === 'like' || type === 'liked') && matchedOpenids.has(r.openid),

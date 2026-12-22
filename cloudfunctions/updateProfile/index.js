@@ -6,7 +6,7 @@
 
 const PATCH_KEYS = ['basic', 'about', 'privacy', 'album', 'stories', 'tags'];
 const LOCKED_BASIC = ['nickname', 'gender', 'birthday', 'constellation'];
-const BASIC_KEYS = LOCKED_BASIC.concat(['avatarFileID', 'signature']);
+const BASIC_KEYS = LOCKED_BASIC.concat(['avatarFileID', 'avatarThumbFileID', 'signature']);
 const ABOUT_KEYS = [
   'aboutMe', 'aboutYou', 'loveGoal', 'emotionalStatus', 'height', 'weight', 'education',
   'job', 'city', 'hometown', 'school', 'familyBackground', 'smoke', 'drink', 'gamble',
@@ -107,13 +107,20 @@ function sanitizePatch(patch, existing) {
     const al = patch.album;
     if (!Array.isArray(al) || al.length > ALBUM_MAX) return { error: 'invalid album' };
     const cats = new Set();
+    const clean = [];
     for (const it of al) {
       if (!it || typeof it !== 'object' || !isStr(it.category) || !it.category ||
           !isStr(it.fileID) || !it.fileID) return { error: 'invalid album item' };
       if (cats.has(it.category)) return { error: 'duplicate album category' };
+      if (it.thumbFileID !== undefined && (!isStr(it.thumbFileID) || !it.thumbFileID)) {
+        return { error: 'invalid album item' };
+      }
       cats.add(it.category);
+      const item = { category: it.category, fileID: it.fileID };
+      if (it.thumbFileID !== undefined) item.thumbFileID = it.thumbFileID;
+      clean.push(item);
     }
-    out.album = al;
+    out.album = clean;
   }
 
   if (patch.stories !== undefined) {

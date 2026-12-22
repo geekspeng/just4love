@@ -60,10 +60,10 @@ function buildShareCoverData(profile, verified) {
     jobLine: jobParts.join(' · '),
     signature: basic.signature ? '“' + basic.signature + '”' : '',
     tags: flatTags.slice(0, 5),
-    albumSrcs: album.slice(0, 3).map((item) => (item && item.fileID) || ''),
+    albumSrcs: album.slice(0, 3).map((item) => (item && (item.thumbFileID || item.fileID)) || ''),
     albumCount: album.length,
     hasStories: Array.isArray(p.stories) && p.stories.length > 0,
-    avatarSrc: basic.avatarFileID || '',
+    avatarSrc: basic.avatarThumbFileID || basic.avatarFileID || '',
   };
 }
 

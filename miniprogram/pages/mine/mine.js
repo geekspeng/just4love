@@ -71,7 +71,7 @@ const INITIAL_GROUPS = buildMenuGroups();
 Page({
   data: {
     user: null,           // UserVO | null
-    profileSummary: null, // { nickname, signature, avatarFileID }
+    profileSummary: null, // { nickname, signature, avatarFileID, avatarThumbFileID }
     menuGroups: INITIAL_GROUPS, // [{ id, title, menus: [{ id, label, icon }] }]
     menus: buildMenus(),        // 展平列表（与 menuGroups 顺序一致，兼容既有消费）
   },
@@ -93,6 +93,7 @@ Page({
           nickname: b.nickname || '',
           signature: b.signature || '',
           avatarFileID: b.avatarFileID || '',
+          avatarThumbFileID: b.avatarThumbFileID || '',
         },
       });
     }

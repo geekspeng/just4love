@@ -4,11 +4,11 @@ jest.mock('../../miniprogram/utils/auth.js', () => ({
   ensureLogin: jest.fn(),
   bindPhoneWithCode: jest.fn(),
 }));
-jest.mock('../../miniprogram/utils/upload.js', () => ({ uploadImage: jest.fn() }));
+jest.mock('../../miniprogram/utils/upload.js', () => ({ uploadImageWithThumb: jest.fn() }));
 
 const { callFunction } = require('../../miniprogram/utils/request.js');
 const { ensureLogin, bindPhoneWithCode } = require('../../miniprogram/utils/auth.js');
-const { uploadImage } = require('../../miniprogram/utils/upload.js');
+const { uploadImageWithThumb } = require('../../miniprogram/utils/upload.js');
 const { createEmptyProfile, validateProfileDraft } = require('../../miniprogram/utils/profile.js');
 const { getConstellation } = require('../../miniprogram/utils/constellation.js');
 const { FAMILY_BACKGROUND } = require('../../miniprogram/utils/options.js');
@@ -349,27 +349,31 @@ describe('pages/profile-edit', () => {
     expect(wx.navigateBack).toHaveBeenCalled();
   });
 
-  test('onSave 有待传头像：先上传成功写入 avatarFileID 并清空待传；失败不调用 updateProfile', async () => {
+  test('onSave 有待传头像：先上传成功写入头像与缩略图并清空待传；失败不调用 updateProfile', async () => {
     jest.useFakeTimers();
-    uploadImage.mockResolvedValueOnce('cloud://new-avatar.png');
+    uploadImageWithThumb.mockResolvedValueOnce({
+      fileID: 'cloud://new-avatar.png', thumbFileID: 'cloud://new-avatar-thumb.png',
+    });
     callFunction.mockResolvedValueOnce({ profile: {} });
     const draft = validDraft();
     const ctx = bindConfig(page, { draft, saving: false });
     ctx._pendingAvatarPath = '/tmp/avatar.png';
     await page.onSave.call(ctx);
-    expect(uploadImage).toHaveBeenCalledWith('avatars/u1', '/tmp/avatar.png');
+    expect(uploadImageWithThumb).toHaveBeenCalledWith('avatars/u1', '/tmp/avatar.png');
     expect(callFunction).toHaveBeenCalledWith('updateProfile', {
-      patch: expect.objectContaining({ basic: expect.objectContaining({ avatarFileID: 'cloud://new-avatar.png' }) }),
+      patch: expect.objectContaining({ basic: expect.objectContaining({
+        avatarFileID: 'cloud://new-avatar.png', avatarThumbFileID: 'cloud://new-avatar-thumb.png',
+      }) }),
     });
     expect(ctx._pendingAvatarPath).toBeNull();
     jest.advanceTimersByTime(600);
 
-    uploadImage.mockResolvedValueOnce('');
+    uploadImageWithThumb.mockResolvedValueOnce(null);
     callFunction.mockClear();
     const ctx2 = bindConfig(page, { draft: validDraft({ userId: '' }), saving: false });
     ctx2._pendingAvatarPath = '/tmp/a2.png';
     await page.onSave.call(ctx2);
-    expect(uploadImage).toHaveBeenLastCalledWith('avatars/unknown', '/tmp/a2.png');
+    expect(uploadImageWithThumb).toHaveBeenLastCalledWith('avatars/unknown', '/tmp/a2.png');
     expect(callFunction).not.toHaveBeenCalled();
     expect(wx.showToast).toHaveBeenLastCalledWith({ title: '头像上传失败，请重试', icon: 'none' });
     expect(ctx2.data.saving).toBe(false);

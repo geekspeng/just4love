@@ -2,13 +2,13 @@
 // slots 为按 5 个分类预排的展示槽位（含空槽），WXML 不做查找逻辑。
 const { callFunction } = require('../../utils/request.js');
 const { ensureLogin } = require('../../utils/auth.js');
-const { uploadImage } = require('../../utils/upload.js');
+const { uploadImageWithThumb } = require('../../utils/upload.js');
 const { ALBUM_CATEGORIES } = require('../../utils/options.js');
 
 Page({
   data: {
-    album: [],   // [{category, fileID}]
-    slots: [],   // [{category, fileID:''}]
+    album: [],   // [{category, fileID, thumbFileID?}]
+    slots: [],   // [{category, fileID:'', thumbFileID:''}]
     userId: '',
   },
 
@@ -23,7 +23,11 @@ Page({
   buildSlots(album) {
     return ALBUM_CATEGORIES.map((category) => {
       const hit = album.find((a) => a.category === category);
-      return { category, fileID: hit ? hit.fileID : '' };
+      return {
+        category,
+        fileID: hit ? hit.fileID : '',
+        thumbFileID: hit ? hit.thumbFileID || '' : '',
+      };
     });
   },
 
@@ -41,14 +45,14 @@ Page({
       success: async (r) => {
         const tempPath = r.tempFiles[0].tempFilePath;
         wx.showLoading({ title: '上传中' });
-        const fileID = await uploadImage('album/' + (this.data.userId || 'unknown'), tempPath);
+        const uploaded = await uploadImageWithThumb('album/' + (this.data.userId || 'unknown'), tempPath);
         wx.hideLoading();
-        if (!fileID) {
+        if (!uploaded || !uploaded.fileID) {
           wx.showToast({ title: '上传失败', icon: 'none' });
           return;
         }
         const album = this.data.album.filter((a) => a.category !== category);
-        album.push({ category, fileID });
+        album.push({ category, fileID: uploaded.fileID, thumbFileID: uploaded.thumbFileID });
         this.updateAlbum(album);
         await this.persist(album);
       },

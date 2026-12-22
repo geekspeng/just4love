@@ -24,8 +24,42 @@ function uploadImage(prefix, filePath) {
   return uploadFile(genCloudPath(prefix, filePath, 'jpg'), filePath);
 }
 
+// wx.compressImage 是重编码压缩（非严格无损）；失败时回退原图，不阻塞上传
+function compressImage(src, compressedWidth, quality) {
+  if (typeof wx === 'undefined' || typeof wx.compressImage !== 'function') {
+    return Promise.resolve(src);
+  }
+  return new Promise((resolve) => {
+    try {
+      wx.compressImage({
+        src,
+        quality,
+        compressedWidth,
+        success: (res) => resolve((res && res.tempFilePath) || src),
+        fail: () => resolve(src),
+      });
+    } catch (err) {
+      resolve(src);
+    }
+  });
+}
+
+// 展示图（长边约 1080）+ 列表缩略图（长边约 360）；缩略图失败回退展示图
+function uploadImageWithThumb(prefix, filePath) {
+  return Promise.all([
+    compressImage(filePath, 1080, 80),
+    compressImage(filePath, 360, 60),
+  ]).then(([mainPath, thumbPath]) => Promise.all([
+    uploadFile(genCloudPath(prefix, mainPath, 'jpg'), mainPath),
+    uploadFile(genCloudPath(prefix, thumbPath, 'jpg'), thumbPath),
+  ])).then(([fileID, thumbFileID]) => {
+    if (!fileID) return null;
+    return { fileID, thumbFileID: thumbFileID || fileID };
+  });
+}
+
 function uploadAudio(prefix, filePath) {
   return uploadFile(genCloudPath(prefix, filePath, 'mp3'), filePath);
 }
 
-module.exports = { uploadFile, uploadImage, uploadAudio };
+module.exports = { uploadFile, uploadImage, uploadImageWithThumb, uploadAudio };

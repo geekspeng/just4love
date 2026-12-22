@@ -6,7 +6,7 @@ const { callFunction } = require('../../utils/request.js');
 const { ensureLogin, bindPhoneWithCode } = require('../../utils/auth.js');
 const { createEmptyProfile, validateProfileDraft, isValidPhone } = require('../../utils/profile.js');
 const { getConstellation } = require('../../utils/constellation.js');
-const { uploadImage } = require('../../utils/upload.js');
+const { uploadImageWithThumb } = require('../../utils/upload.js');
 const {
   LOVE_GOALS, EMOTIONAL_STATUS, FAMILY_BACKGROUND, HABITS, EDUCATIONS, JOBS,
   HOUSE, CAR, INCOME,
@@ -253,15 +253,19 @@ Page({
       });
       // 待上传头像：先传云存储
       if (this._pendingAvatarPath) {
-        const fileID = await uploadImage(
+        const uploaded = await uploadImageWithThumb(
           'avatars/' + (this.data.draft.userId || 'unknown'),
           this._pendingAvatarPath
         );
-        if (!fileID) {
+        if (!uploaded || !uploaded.fileID) {
           wx.showToast({ title: '头像上传失败，请重试', icon: 'none' });
           return;
         }
-        patch.basic = { ...patch.basic, avatarFileID: fileID };
+        patch.basic = {
+          ...patch.basic,
+          avatarFileID: uploaded.fileID,
+          avatarThumbFileID: uploaded.thumbFileID,
+        };
       }
       const res = await callFunction('updateProfile', { patch });
       if (res && res.profile) {

@@ -13,6 +13,7 @@ function createEmptyProfile(user) {
       birthday: '',
       constellation: '',
       avatarFileID: '',
+      avatarThumbFileID: '',
       signature: '',
     },
     about: {

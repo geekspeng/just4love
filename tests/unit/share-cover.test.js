@@ -54,6 +54,7 @@ const PROFILE = {
     gender: '女',
     signature: '慢慢来，比较快',
     avatarFileID: 'cloud://env/avatar.png',
+    avatarThumbFileID: 'cloud://env/avatar-thumb.png',
   },
   about: {
     city: '杭州',
@@ -68,9 +69,9 @@ const PROFILE = {
     media: ['电影'],
   },
   album: [
-    { fileID: 'cloud://env/p1.png', category: '生活' },
-    { fileID: 'cloud://env/p2.png', category: '旅行' },
-    { fileID: 'cloud://env/p3.png', category: '日常' },
+    { fileID: 'cloud://env/p1.png', thumbFileID: 'cloud://env/p1-thumb.png', category: '生活' },
+    { fileID: 'cloud://env/p2.png', thumbFileID: 'cloud://env/p2-thumb.png', category: '旅行' },
+    { fileID: 'cloud://env/p3.png', thumbFileID: 'cloud://env/p3-thumb.png', category: '日常' },
     { fileID: 'cloud://env/p4.png', category: '其他' },
   ],
   stories: [{ topic: '我的日常' }],
@@ -89,11 +90,11 @@ describe('utils/share-cover', () => {
     expect(data.signature).toContain('慢慢来，比较快');
     expect(data.tags).toEqual(['摄影', '徒步', '阅读', '温柔', '开朗']);
     expect(data.albumSrcs).toEqual([
-      'cloud://env/p1.png', 'cloud://env/p2.png', 'cloud://env/p3.png',
+      'cloud://env/p1-thumb.png', 'cloud://env/p2-thumb.png', 'cloud://env/p3-thumb.png',
     ]);
     expect(data.albumCount).toBe(4);
     expect(data.hasStories).toBe(true);
-    expect(data.avatarSrc).toBe('cloud://env/avatar.png');
+    expect(data.avatarSrc).toBe('cloud://env/avatar-thumb.png');
   });
 
   test('未实名与空资料有安全兜底', () => {

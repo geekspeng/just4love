@@ -12,7 +12,7 @@ function seed() {
     },
     profiles: {
       pMe: { _id: 'pMe', openid: 'o-me', basicInit: true, basic: { guestNo: 'J0001', nickname: '我' }, about: {}, createdAt: '2026-08-01T00:00:00Z' },
-      pA: { _id: 'pA', openid: 'o-a', basicInit: true, basic: { guestNo: 'J0002', nickname: '小甲', avatarFileID: 'cloud://a.jpg' }, about: {}, createdAt: '2026-08-02T00:00:00Z' },
+      pA: { _id: 'pA', openid: 'o-a', basicInit: true, basic: { guestNo: 'J0002', nickname: '小甲', avatarFileID: 'cloud://a.jpg', avatarThumbFileID: 'cloud://a-thumb.jpg' }, about: {}, createdAt: '2026-08-02T00:00:00Z' },
       pB: { _id: 'pB', openid: 'o-b', basicInit: true, basic: { guestNo: 'J0003', nickname: '小乙' }, about: {}, createdAt: '2026-08-03T00:00:00Z' },
     },
     view_logs: {
@@ -41,7 +41,7 @@ describe('cloudfunctions/getInteractions', () => {
     expect(res.type).toBe('view');
     expect(res.list).toHaveLength(1); // o-a 去重、o-c 无资料剔除
     expect(res.list[0]).toEqual({
-      profileId: 'pA', nickname: '小甲', avatarFileID: 'cloud://a.jpg',
+      profileId: 'pA', nickname: '小甲', avatarFileID: 'cloud://a.jpg', avatarThumbFileID: 'cloud://a-thumb.jpg',
       guestNo: 'J0002', verified: true, matched: false,
       at: '2026-08-20T01:00:00Z', // 最新一次
     });
@@ -62,7 +62,7 @@ describe('cloudfunctions/getInteractions', () => {
     expect(res.type).toBe('liked');
     expect(res.list).toHaveLength(1);
     expect(res.list[0]).toEqual({
-      profileId: 'pA', nickname: '小甲', avatarFileID: 'cloud://a.jpg',
+      profileId: 'pA', nickname: '小甲', avatarFileID: 'cloud://a.jpg', avatarThumbFileID: 'cloud://a-thumb.jpg',
       guestNo: 'J0002', verified: true, matched: true,
       at: '2026-08-20T04:00:00Z',
     });

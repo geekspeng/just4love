@@ -2,7 +2,7 @@
   <view class="mine__profile" bindtap="onTapProfile">
     <image
       class="mine__avatar"
-      src="{{profileSummary.avatarFileID || '/assets/tabbar/mine.png'}}"
+      src="{{profileSummary.avatarThumbFileID || profileSummary.avatarFileID || '/assets/tabbar/mine.png'}}"
       mode="aspectFill"
     />
     <view class="mine__info">

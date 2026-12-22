@@ -1,6 +1,6 @@
 <view wx:if="{{compact}}" class="pc pc--compact" bindtap="onTap">
   <view class="pcc__top">
-    <image class="pcc__avatar" src="{{profile.basic.avatarFileID}}" mode="aspectFill" />
+    <image class="pcc__avatar" src="{{profile.basic.avatarThumbFileID || profile.basic.avatarFileID}}" mode="aspectFill" />
     <view class="pcc__main">
       <view class="pcc__title-row">
         <text class="pcc__name">{{compactView.nickname}}</text>
@@ -40,7 +40,7 @@
         wx:for="{{compactView.albumList}}"
         wx:key="category"
         class="pc__media-img"
-        src="{{item.fileID}}"
+        src="{{item.thumbFileID || item.fileID}}"
         mode="aspectFill"
       />
     </view>
@@ -51,7 +51,7 @@
 <view wx:else class="pc" bindtap="onTap">
   <!-- 头部：编号|实名 · 头像 · 签名 -->
   <view class="pc__head">
-    <image class="pc__avatar" src="{{profile.basic.avatarFileID}}" mode="aspectFill" />
+    <image class="pc__avatar" src="{{profile.basic.avatarThumbFileID || profile.basic.avatarFileID}}" mode="aspectFill" />
     <view class="pc__head-main">
       <view class="pc__no text-secondary">{{profile.basic.guestNo || ''}} {{verified ? '· 已实名' : '· 未实名'}}</view>
       <text wx:if="{{matchScore !== null}}" class="pc__match">匹配度 {{matchScore}}%</text>
@@ -111,7 +111,7 @@
     <view class="pc__section-title">我的生活</view>
     <view class="pc__album">
       <view class="pc__album-item" wx:for="{{albumList}}" wx:key="category">
-        <image class="pc__album-img" src="{{item.fileID}}" mode="aspectFill"
+        <image class="pc__album-img" src="{{item.thumbFileID || item.fileID}}" mode="aspectFill"
                catchtap="onPreviewAlbum" data-index="{{index}}" />
         <text class="pc__album-cat text-secondary">{{item.category}}</text>
       </view>

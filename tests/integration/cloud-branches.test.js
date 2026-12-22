@@ -128,7 +128,7 @@ describe('getInteractions 边界', () => {
     });
     const res = await getInteractionsByOpenid('o-me', 'view', db);
     expect(res.list).toEqual([{
-      profileId: 'pC', nickname: '', avatarFileID: '', guestNo: '',
+      profileId: 'pC', nickname: '', avatarFileID: '', avatarThumbFileID: '', guestNo: '',
       verified: false, matched: false, at: '2026-08-01T00:00:00Z',
     }]);
   });

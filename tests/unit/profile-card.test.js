@@ -730,3 +730,36 @@ describe('components/profile-card 边界与异常分支', () => {
     comp.detach();
   });
 });
+
+describe('components/profile-card 缩略图', () => {
+  const THUMB_PROFILE = Object.assign({}, FULL, {
+    basic: Object.assign({}, FULL.basic, {
+      avatarFileID: 'cloud://full-avatar.jpg', avatarThumbFileID: 'cloud://thumb-avatar.jpg',
+    }),
+    album: [
+      { category: '日常生活', fileID: 'cloud://full-1.jpg', thumbFileID: 'cloud://thumb-1.jpg' },
+      { category: '旅行经历', fileID: 'cloud://full-2.jpg' },
+    ],
+  });
+
+  test('模板：完整/紧凑卡片头像和相册优先使用缩略图，缺失字段回退原图', () => {
+    const fs = require('fs');
+    const wxml = fs.readFileSync(
+      path.resolve(__dirname, '../../miniprogram/components/profile-card/index.wxml'),
+      'utf8'
+    );
+    expect(wxml.match(/profile\.basic\.avatarThumbFileID \|\| profile\.basic\.avatarFileID/g)).toHaveLength(2);
+    expect(wxml.match(/item\.thumbFileID \|\| item\.fileID/g)).toHaveLength(2);
+  });
+
+  test('完整卡片相册预览仍使用原图而非缩略图', () => {
+    wx.previewImage.mockClear();
+    const comp = render({ profile: THUMB_PROFILE });
+    comp.instance.onPreviewAlbum({ currentTarget: { dataset: { index: 0 } } });
+    expect(wx.previewImage).toHaveBeenCalledWith({
+      current: 'cloud://full-1.jpg',
+      urls: ['cloud://full-1.jpg', 'cloud://full-2.jpg'],
+    });
+    comp.detach();
+  });
+});
