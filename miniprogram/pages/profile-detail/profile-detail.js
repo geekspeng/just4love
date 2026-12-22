@@ -16,6 +16,13 @@ const DNA_AXIS_LABELS = {
 // 匹配度视图模型（WXML 表达式受限，文案在此预计算）
 function buildMatchView(m) {
   if (!m || m.score === null || m.score === undefined) return null;
+  if (m.source === 'llm') {
+    return {
+      score: m.score,
+      tagLine: m.reason ? '推荐理由：' + m.reason : '大模型综合推荐',
+      dnaLine: '',
+    };
+  }
   const tag = (m.tagScore === null || m.tagScore === undefined) ? '暂无数据' : m.tagScore + '%';
   const dna = (m.compatScore === null || m.compatScore === undefined) ? '暂无数据' : m.compatScore + '%';
   const types = (m.myType && m.theirType) ? '（' + m.myType + ' × ' + m.theirType + '）' : '';

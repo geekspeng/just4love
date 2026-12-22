@@ -120,6 +120,27 @@ describe('profile-detail 加载与视图模型', () => {
     }
   });
 
+  test('loadDetail 大模型推荐分：展示推荐理由并隐藏规则明细；无理由时用兜底文案', async () => {
+    const ctx = bindConfig(page);
+    callFunction.mockResolvedValueOnce({
+      profile: { basic: {} },
+      match: { score: 91, source: 'llm', reason: '三观契合、兴趣相近', tagScore: null, compatScore: null },
+    });
+    await page.loadDetail.call(ctx, 'p-llm');
+    expect(ctx.data.matchView).toEqual({
+      score: 91, tagLine: '推荐理由：三观契合、兴趣相近', dnaLine: '',
+    });
+
+    callFunction.mockResolvedValueOnce({
+      profile: { basic: {} },
+      match: { score: 85, source: 'llm', reason: '' },
+    });
+    await page.loadDetail.call(ctx, 'p-llm');
+    expect(ctx.data.matchView).toEqual({
+      score: 85, tagLine: '大模型综合推荐', dnaLine: '',
+    });
+  });
+
   test('loadDetail 空匹配/缺省字段保持安全默认；dnaDetail 无 axes 时为空数组', async () => {
     const ctx = bindConfig(page);
     callFunction.mockResolvedValueOnce({

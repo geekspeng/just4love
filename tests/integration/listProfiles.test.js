@@ -752,4 +752,71 @@ describe('listProfiles 额外边界', () => {
       expect(res.list.map((x) => x._id)).toEqual(['pA', 'pB']);
     }
   });
+
+  test('预计算推荐分优先：版本一致用模型分覆盖 matchScore 并参与排序；过期/非法/缺分回退规则分', async () => {
+    const base = profile('x', 'x', '');
+    const mk = (id, openid, ts, updatedAt, patch) => customProfile(id, openid, ts, Object.assign({
+      updatedAt,
+      basic: { gender: '女' },
+      tags: { hobby: ['旅行'] },
+    }, patch || {}));
+    const viewer = customProfile('pViewer', 'o-viewer', '2026-08-01T00:00:00Z', {
+      updatedAt: 'v1', basic: { gender: '男' }, tags: { hobby: ['旅行'] },
+    });
+    const db = createMockDb({
+      profiles: {
+        pViewer: viewer,
+        pFreshHigh: mk('pFreshHigh', 'o-fh', '2026-08-02T00:00:00Z', 'th1'),
+        pFreshLow: mk('pFreshLow', 'o-fl', '2026-08-03T00:00:00Z', 'tl1'),
+        pStale: mk('pStale', 'o-stale', '2026-08-04T00:00:00Z', 'ts2'),
+        pStringScore: mk('pStringScore', 'o-str', '2026-08-07T00:00:00Z', 'tstr1'),
+        pNegativeScore: mk('pNegativeScore', 'o-neg', '2026-08-08T00:00:00Z', 'tneg1'),
+        pViewerStale: mk('pViewerStale', 'o-vs', '2026-08-06T00:00:00Z', 'tv1'),
+        pTooHigh: mk('pTooHigh', 'o-high', '2026-08-05T00:00:00Z', 'tth1'),
+      },
+      recommendations: {
+        rFreshHigh: { _id: 'rFreshHigh', viewerOpenid: 'o-viewer', targetId: 'pFreshHigh', score: 95, reason: '很合适', viewerVersion: 'v1', targetVersion: 'th1' },
+        rFreshLow: { _id: 'rFreshLow', viewerOpenid: 'o-viewer', targetId: 'pFreshLow', score: 30, reason: '一般', viewerVersion: 'v1', targetVersion: 'tl1' },
+        rStale: { _id: 'rStale', viewerOpenid: 'o-viewer', targetId: 'pStale', score: 5, reason: '过期', viewerVersion: 'v1', targetVersion: 'old' },
+        rStr: { _id: 'rStr', viewerOpenid: 'o-viewer', targetId: 'pStringScore', score: '95', reason: '类型错误', viewerVersion: 'v1', targetVersion: 'tstr1' },
+        rNeg: { _id: 'rNeg', viewerOpenid: 'o-viewer', targetId: 'pNegativeScore', score: -5, reason: '负数', viewerVersion: 'v1', targetVersion: 'tneg1' },
+        rVS: { _id: 'rVS', viewerOpenid: 'o-viewer', targetId: 'pViewerStale', score: 1, reason: '查看者过期', viewerVersion: 'old', targetVersion: 'tv1' },
+        rHigh: { _id: 'rHigh', viewerOpenid: 'o-viewer', targetId: 'pTooHigh', score: 150, reason: '越界', viewerVersion: 'v1', targetVersion: 'tth1' },
+        rOther: { _id: 'rOther', viewerOpenid: 'o-other', targetId: 'pFreshHigh', score: 12 },
+      },
+    });
+    const res = await listProfilesByOpenid('o-viewer', {}, 1, 10, db);
+    // 回退规则分均为 100（标签相同），按 createdAt 倒序；随后是模型高分 95 与低分 30
+    expect(res.list.map((x) => x._id)).toEqual([
+      'pNegativeScore', 'pStringScore', 'pViewerStale', 'pTooHigh', 'pStale', 'pFreshHigh', 'pFreshLow',
+    ]);
+    expect(res.list.map((x) => x.matchScore)).toEqual([100, 100, 100, 100, 100, 95, 30]);
+    expect(base).toBeTruthy();
+  });
+
+  test('recommendations 集合读取异常时回退规则匹配度，不影响列表返回', async () => {
+    const db = seed();
+    const originalCollection = db.collection.bind(db);
+    db.collection = (name) => {
+      if (name === 'recommendations') throw new Error('collection missing');
+      return originalCollection(name);
+    };
+    const res = await listProfilesByOpenid('o-viewer', {}, 1, 10, db);
+    expect(res.list.map((x) => x._id)).toEqual(['pE', 'pB', 'pD']);
+    expect(res.list.map((x) => x.matchScore)).toEqual([100, 100, 100]);
+  });
+
+  test('推荐分读取覆盖 viewer.updatedAt 缺省为空串，以及目标 updatedAt 缺省匹配空版本', async () => {
+    const db = createMockDb({
+      profiles: {
+        pViewer: customProfile('pViewer', 'o-viewer', '2026-08-01T00:00:00Z', { basic: { gender: '男' }, tags: { hobby: ['旅行'] } }),
+        pT1: profile('pT1', 'o-t1', '2026-08-02T00:00:00Z'),
+      },
+      recommendations: {
+        r1: { _id: 'r1', viewerOpenid: 'o-viewer', targetId: 'pT1', score: 0, reason: '最低', viewerVersion: '', targetVersion: '' },
+      },
+    });
+    const res = await listProfilesByOpenid('o-viewer', {}, 1, 10, db);
+    expect(res.list.map((x) => x.matchScore)).toEqual([0]);
+  });
 });

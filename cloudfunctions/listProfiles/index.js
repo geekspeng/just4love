@@ -1,6 +1,7 @@
 // listProfiles 云函数 —— 「遇见」列表：异性显示 + 筛选 + 匹配度加权排序 + 分页 + 脱敏 CardVO
 // 入参 { filter, page, pageSize }；filter 含既有标量维度 + storyTopic。
-// 流程：DB where/orderBy 按 1000/批 skip 分批取全量候选 → 内存过滤（下架/无感/故事）→ 匹配度 → 排序 → 内存切页。
+// 流程：DB where/orderBy 按 1000/批 skip 分批取全量候选 → 内存过滤（下架/强制隐藏/无感/故事）→ 匹配度 → 排序 → 内存切页。
+// 匹配度：优先使用 recommendations 中未过期的大模型预计算分，缺失/过期时回退标签+DNA 规则分。
 // CardVO 附带 liked（当前用户是否已心动该嘉宾）供列表卡片展示特别标识。
 // 排序：有 matchScore 在前按 score 降序；无分在后；同分按 createdAt 降序（缺省回退 users.createdAt）→ _id 升序稳定。
 // 注意：模块顶层不得 require('wx-server-sdk')（集成测试直接 require 本文件）。
@@ -213,6 +214,27 @@ async function fetchAllByPage(makeQuery) {
   return Array.from(byId.values());
 }
 
+// 读取当前查看者的预计算推荐分（集合缺失/读取失败时回退规则分，不影响列表）
+async function loadRecommendations(db, viewerOpenid) {
+  try {
+    const rows = await fetchAllByPage((offset, limit) => db.collection('recommendations')
+      .where({ viewerOpenid }).orderBy('_id', 'asc').skip(offset).limit(limit));
+    const map = {};
+    for (const rec of rows) map[rec.targetId] = rec;
+    return map;
+  } catch (e) {
+    return {};
+  }
+}
+
+// 推荐分有效条件：分数为 0-100 数字且双方资料版本与预计算时一致；否则返回 null 走规则兜底
+function recommendationScore(rec, viewer, target) {
+  if (!rec) return null;
+  if (typeof rec.score !== 'number' || rec.score < 0 || rec.score > 100) return null;
+  if (rec.viewerVersion !== (viewer.updatedAt || '') || rec.targetVersion !== (target.updatedAt || '')) return null;
+  return rec.score;
+}
+
 async function listProfilesByOpenid(openid, filter, page, pageSize, db) {
   const p = Math.max(1, Math.floor(Number(page) || 1));
   const size = Math.min(MAX_PAGE_SIZE, Math.max(1, Math.floor(Number(pageSize) || DEFAULT_PAGE_SIZE)));
@@ -236,10 +258,13 @@ async function listProfilesByOpenid(openid, filter, page, pageSize, db) {
   }
   const oppositeGender = oppositeGenderOf(viewer);
 
-  const allCandidates = await fetchAllByPage((offset, limit) => db.collection('profiles')
-    .where(buildWhere(db, f, openid, oppositeGender))
-    .orderBy('createdAt', 'desc')
-    .skip(offset).limit(limit));
+  const [allCandidates, recMap] = await Promise.all([
+    fetchAllByPage((offset, limit) => db.collection('profiles')
+      .where(buildWhere(db, f, openid, oppositeGender))
+      .orderBy('createdAt', 'desc')
+      .skip(offset).limit(limit)),
+    viewer ? loadRecommendations(db, openid) : Promise.resolve({}),
+  ]);
 
   const candidates = allCandidates.filter(
     (r) => r.listed !== false && r.forceHidden !== true
@@ -263,7 +288,12 @@ async function listProfilesByOpenid(openid, filter, page, pageSize, db) {
 
   const matchMap = {};
   for (const r of candidates) {
-    matchMap[r._id] = viewer ? dnaComputeMatch(viewer, r) : null;
+    const recScore = viewer ? recommendationScore(recMap[r._id], viewer, r) : null;
+    if (recScore !== null) {
+      matchMap[r._id] = { score: recScore };
+    } else {
+      matchMap[r._id] = viewer ? dnaComputeMatch(viewer, r) : null;
+    }
   }
 
   candidates.sort((a, b) => {

@@ -1,4 +1,4 @@
-// tests/integration/cloud-main.test.js —— 21 个云函数 exports.main 入口、getDb 与异常兜底
+// tests/integration/cloud-main.test.js —— 22 个云函数 exports.main 入口、getDb 与异常兜底
 const { createMockDb } = require('../helpers/mock-db.js');
 
 const mockState = {
@@ -7,6 +7,7 @@ const mockState = {
   contextThrows: false,
   initCalls: 0,
   openapi: null,
+  ai: null,
 };
 
 jest.mock('wx-server-sdk', () => ({
@@ -18,13 +19,14 @@ jest.mock('wx-server-sdk', () => ({
     return { OPENID: mockState.openid };
   }),
   get openapi() { return mockState.openapi; },
+  ai: jest.fn(() => mockState.ai),
 }), { virtual: true });
 
 const MAIN_FUNCS = [
   'admin', 'bindPhone', 'deleteAccount', 'getDna', 'getGroupQr',
   'getInteractions', 'getMyProfile', 'getMyVerifications', 'getNotifications',
   'getProfileDetail', 'interact', 'listProfiles', 'login', 'markRead',
-  'report', 'requestConsent', 'respondConsent', 'submitDna',
+  'precomputeRecommendations', 'report', 'requestConsent', 'respondConsent', 'submitDna',
   'submitVerification', 'updateProfile',
 ];
 
@@ -78,6 +80,18 @@ beforeEach(() => {
       getPhoneNumber: jest.fn(async () => ({ phoneInfo: { phoneNumber: '13800000000' } })),
     },
   };
+  mockState.ai = {
+    createModel: jest.fn(() => ({
+      generateText: jest.fn(async (req) => {
+        const payload = JSON.parse(req.messages[1].content);
+        return {
+          text: JSON.stringify({
+            items: payload.candidates.map((c, i) => ({ idx: i, score: 82, reason: '云函数入口测试' })),
+          }),
+        };
+      }),
+    })),
+  };
   jest.spyOn(console, 'error').mockImplementation(() => {});
 });
 
@@ -100,6 +114,7 @@ const CASES = {
   listProfiles: { event: { filter: {}, page: 1, pageSize: 10 } },
   login: { openid: 'openid-new' },
   markRead: { event: { all: true } },
+  precomputeRecommendations: { openid: '', event: { Type: 'Timer' } },
   report: { event: { targetId: 'p2', type: '骚扰', description: '测试举报' } },
   requestConsent: { event: { ownerProfileId: 'p2', field: 'all' } },
   respondConsent: { event: { consentId: 'missing', action: 'invalid' } },
@@ -112,7 +127,7 @@ describe('云函数 exports.main 入口', () => {
   test.each(MAIN_FUNCS)('%s：正常调用走通并缓存数据库连接', async (name) => {
     const fn = require(`../../cloudfunctions/${name}/index.js`);
     const c = CASES[name];
-    if (c.openid) mockState.openid = c.openid;
+    if ('openid' in c) mockState.openid = c.openid;
     const res = await fn.main(c.event);
     expect(res).toBeDefined();
     const callsAfterFirst = mockState.initCalls;
@@ -131,7 +146,7 @@ describe('云函数 exports.main 入口', () => {
   test.each(MAIN_FUNCS)('%s：未传 event 时按空对象兜底而非崩溃', async (name) => {
     const fn = require(`../../cloudfunctions/${name}/index.js`);
     const c = CASES[name];
-    if (c.openid) mockState.openid = c.openid;
+    if ('openid' in c) mockState.openid = c.openid;
     const res = await fn.main();
     expect(res).toBeDefined();
     expect(res).not.toEqual({ error: 'internal error' });
@@ -145,7 +160,7 @@ describe('云函数 exports.main 入口', () => {
     expect(res.quotas).toBe('exists');
     expect(res.dnaQuestions).toBe('exists');
     expect(res.usersQuery).toBe('ok:0');
-    expect(db.createCollection).toHaveBeenCalledTimes(11);
+    expect(db.createCollection).toHaveBeenCalledTimes(12);
   });
 
   test('setupDb.main：集合创建/查询失败回传错误信息并覆盖错误字段分支', async () => {
@@ -193,5 +208,23 @@ describe('云函数 exports.main 入口', () => {
     mockState.db = db;
     const res = await fn.main();
     expect(res.usersQuery).toBe('plain-query');
+  });
+
+  test('precomputeRecommendations：客户端带 OPENID 直调返回 forbidden，不触发模型', async () => {
+    const fn = require('../../cloudfunctions/precomputeRecommendations/index.js');
+    mockState.openid = 'openid-a';
+    mockState.ai.createModel.mockClear();
+    const res = await fn.main({});
+    expect(res).toEqual({ error: 'forbidden' });
+    expect(mockState.ai.createModel).not.toHaveBeenCalled();
+  });
+
+  test('precomputeRecommendations：定时触发可按 event.model 切换模型', async () => {
+    const fn = require('../../cloudfunctions/precomputeRecommendations/index.js');
+    mockState.openid = '';
+    const res = await fn.main({ model: 'deepseek-v4.1-flash' });
+    expect(res.error).toBeUndefined();
+    expect(mockState.ai.createModel).toHaveBeenCalledWith('cloudbase');
+    expect(res.updated).toBeGreaterThan(0);
   });
 });

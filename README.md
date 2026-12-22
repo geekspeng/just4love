@@ -225,6 +225,19 @@ npm run test:e2e
 - [x] 列表 CardVO 不泄漏 `dna.answers`；`updateProfile` 不接受 `dna` 写入
 - [x] `npm test` 与 `npm run test:e2e` 全部通过
 
+## 异步推荐分预计算（大模型）
+
+- 新增云函数 `precomputeRecommendations`（`wx-server-sdk@3.0.5-beta.1` + `sax@1.4.4`）：
+  默认模型 `hy3`（可用环境变量 `RECOMMEND_MODEL` 或事件入参 `model` 覆盖），通过微信云开发 AI
+  `cloud.ai().createModel('cloudbase').generateText()` 为有效异性对批量生成 0–100 推荐分与理由。
+- 定时触发器配置在 `cloudfunctions/precomputeRecommendations/config.json`（每小时整点），部署时需在
+  云开发控制台「AI → 生文模型」开启所需模型，并将函数超时设为 60 秒；客户端带 OPENID 直调会被拒绝。
+- 新增集合 `recommendations`（由 `setupDb` 幂等创建）缓存 `viewerOpenid → targetId` 有向推荐记录。
+  `listProfiles` 与 `getProfileDetail` 优先读取未过期（双方 `updatedAt` 与记录一致）的大模型分；
+  记录缺失、过期、读取失败或模型失败时自动回退现有标签 + DNA 规则分，列表/详情不受影响。
+- 部署：重新部署 `precomputeRecommendations`、`listProfiles`、`getProfileDetail`、`setupDb`，
+  并调用一次 `setupDb` 创建 `recommendations` 集合。
+
 ## TypeScript
 
 E2E 测试用 TypeScript 编写（`tests/e2e/*.test.ts`），由 ts-jest 转换。

@@ -514,4 +514,87 @@ describe('getProfileDetail 额外边界', () => {
     const ngNote = notes.data.find((n) => n.payload && n.payload.profileId === 'p-ng');
     expect(ngNote.payload.guestNo).toBe('');
   });
+
+  test('预计算推荐分优先用于 match（source=llm）；版本过期/非法分数/缺 reason 与规则回退', async () => {
+    const db = await dnaSeed();
+    await db.collection('profiles').doc('p-o-normal').update({ data: { updatedAt: 'v1' } });
+    await db.collection('profiles').doc('p-o-t3').update({ data: { updatedAt: 't1' } });
+    const rec = {
+      viewerOpenid: 'o-normal', targetId: 'p-o-t3', score: 91, reason: '三观契合',
+      model: 'hy3', viewerVersion: 'v1', targetVersion: 't1',
+    };
+    await db.collection('recommendations').doc('p-o-normal__p-o-t3').set({ data: rec });
+    const res = await getProfileDetailByOpenid('o-normal', 'p-o-t3', db);
+    expect(res.match).toEqual({
+      score: 91, source: 'llm', reason: '三观契合',
+      tagScore: null, compatScore: null, myType: 'ENFP', theirType: 'ESTJ',
+    });
+
+    // 推荐记录缺少 reason 时给空串
+    await db.collection('recommendations').doc('p-o-normal__p-o-t3').set({
+      data: Object.assign({}, rec, { score: 80, reason: undefined }),
+    });
+    const noReason = await getProfileDetailByOpenid('o-normal', 'p-o-t3', db);
+    expect(noReason.match).toMatchObject({ score: 80, source: 'llm', reason: '' });
+
+    // 目标资料版本变化 → 推荐分过期，回退规则分（标签 50 + DNA 74 → 62）
+    await db.collection('profiles').doc('p-o-t3').update({ data: { updatedAt: 't2' } });
+    await db.collection('recommendations').doc('p-o-normal__p-o-t3').set({
+      data: Object.assign({}, rec, { targetVersion: 'old' }),
+    });
+    const stale = await getProfileDetailByOpenid('o-normal', 'p-o-t3', db);
+    expect(stale.match).toEqual({
+      score: 62, tagScore: 50, compatScore: 74, myType: 'ENFP', theirType: 'ESTJ',
+    });
+
+    // 非法分数依次覆盖非 number / 负数 / 超上限
+    for (const bad of ['90', -1, 101]) {
+      await db.collection('recommendations').doc('p-o-normal__p-o-t3').set({
+        data: Object.assign({}, rec, { targetVersion: 't2', score: bad }),
+      });
+      const r = await getProfileDetailByOpenid('o-normal', 'p-o-t3', db);
+      expect(r.match.score).toBe(62);
+    }
+
+    // 查看者版本不匹配也回退规则分
+    await db.collection('recommendations').doc('p-o-normal__p-o-t3').set({
+      data: Object.assign({}, rec, { viewerVersion: 'old', targetVersion: 't2', score: 99 }),
+    });
+    const viewerStale = await getProfileDetailByOpenid('o-normal', 'p-o-t3', db);
+    expect(viewerStale.match.score).toBe(62);
+
+    // 双方无 DNA：模型分仍可用且 myType/theirType 落 null
+    await db.collection('profiles').doc('p-o-normal').update({ data: { dna: null } });
+    await db.collection('profiles').doc('p-o-t3').update({ data: { dna: null } });
+    await db.collection('recommendations').doc('p-o-normal__p-o-t3').set({
+      data: Object.assign({}, rec, { targetVersion: 't2', score: 77 }),
+    });
+    const noDna = await getProfileDetailByOpenid('o-normal', 'p-o-t3', db);
+    expect(noDna.match).toMatchObject({ score: 77, source: 'llm', myType: null, theirType: null });
+  });
+
+  test('推荐记录与双方 updatedAt 均缺省时按空串版本命中', async () => {
+    const db = await dnaSeed();
+    await db.collection('recommendations').add({
+      data: {
+        _id: 'rec-empty-ver', viewerOpenid: 'o-normal', targetId: 'p-o-t3',
+        score: 76, reason: '缺省版本', viewerVersion: '', targetVersion: '',
+      },
+    });
+    const res = await getProfileDetailByOpenid('o-normal', 'p-o-t3', db);
+    expect(res.match).toMatchObject({ score: 76, source: 'llm', reason: '缺省版本' });
+  });
+
+  test('recommendations 读取异常时回退规则匹配度', async () => {
+    const db = await dnaSeed();
+    const originalCollection = db.collection.bind(db);
+    db.collection = (name) => {
+      if (name === 'recommendations') throw new Error('collection missing');
+      return originalCollection(name);
+    };
+    const res = await getProfileDetailByOpenid('o-normal', 'p-o-t3', db);
+    expect(res.match).toEqual({
+      score: 62, tagScore: 50, compatScore: 74, myType: 'ENFP', theirType: 'ESTJ',
+    });
+  });
 });

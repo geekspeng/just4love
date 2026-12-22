@@ -6,7 +6,7 @@
 const COLLECTIONS = [
   'users', 'counters', 'profiles', 'config', 'view_logs',
   'interactions', 'consents', 'notifications', 'reports', 'quota_counters',
-  'verifications',
+  'verifications', 'recommendations',
 ];
 const DEFAULT_QUOTAS = { normal: 5, verified: 15 };
 

@@ -40,7 +40,7 @@
     <view class="detail__match card" wx:if="{{matchView}}">
       <view class="detail__match-title">双方匹配度 {{matchView.score}}%</view>
       <view class="detail__match-row text-secondary">{{matchView.tagLine}}</view>
-      <view class="detail__match-row text-secondary">{{matchView.dnaLine}}</view>
+      <view wx:if="{{matchView.dnaLine}}" class="detail__match-row text-secondary">{{matchView.dnaLine}}</view>
     </view>
 
     <!-- 隐私区：默认隐藏，仅对应字段已同意后展示明文（本人由后端返回全 approved）；未解锁子段各自给申请入口 -->

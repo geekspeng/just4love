@@ -1,0 +1,11 @@
+{
+  "name": "precomputeRecommendations",
+  "version": "1.0.0",
+  "description": "定时异步预计算大模型推荐分（微信云开发 AI）",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "3.0.5-beta.1",
+    "sax": "1.4.4"
+  },
+  "private": true
+}

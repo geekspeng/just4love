@@ -243,6 +243,36 @@ async function withOwnDnaDetail(vo, target, db) {
   return vo;
 }
 
+// 预计算大模型推荐分（viewer→target 有向对）：分数与双方资料版本一致才有效
+function recommendationScore(rec, viewer, target) {
+  if (!rec) return null;
+  if (typeof rec.score !== 'number' || rec.score < 0 || rec.score > 100) return null;
+  if (rec.viewerVersion !== (viewer.updatedAt || '') || rec.targetVersion !== (target.updatedAt || '')) return null;
+  return rec.score;
+}
+
+// 匹配度：优先取 recommendations 的模型分（含推荐理由），否则回退现有标签+DNA 规则分
+async function resolveMatch(db, openid, myProfile, target) {
+  if (!myProfile) return null;
+  let rec = null;
+  try {
+    rec = (await db.collection('recommendations')
+      .where({ viewerOpenid: openid, targetId: target._id }).limit(1).get()).data[0] || null;
+  } catch (e) {
+    rec = null;
+  }
+  const score = recommendationScore(rec, myProfile, target);
+  if (score !== null) {
+    return {
+      score, source: 'llm', reason: rec.reason || '',
+      tagScore: null, compatScore: null,
+      myType: (myProfile.dna && myProfile.dna.type) || null,
+      theirType: (target.dna && target.dna.type) || null,
+    };
+  }
+  return dnaComputeMatch(myProfile, target);
+}
+
 // 读 config/quotas（数字且非负才覆盖默认；-1 与「不限」语义冲突，防运营误配关停）
 async function loadQuotas(db) {
   try {
@@ -302,7 +332,7 @@ async function getProfileDetailByOpenid(openid, profileId, db) {
     return {
       profile: vo, verified: isVerified, self: false, quota: { used: 0, limit: -1 },
       consents: cv.status,
-      match: myProfile ? dnaComputeMatch(myProfile, target) : null,
+      match: await resolveMatch(db, openid, myProfile, target),
     };
   }
 
@@ -314,7 +344,7 @@ async function getProfileDetailByOpenid(openid, profileId, db) {
   const seen = new Set(logs.data.map((l) => l.targetId));
 
   const cv = await buildConsentView(db, openid, target);
-  const match = myProfile ? dnaComputeMatch(myProfile, target) : null;
+  const match = await resolveMatch(db, openid, myProfile, target);
 
   if (seen.has(profileId)) {
     const vo = await withConsentExtras(toCardVO(target, targetRole), cv, target, db);
